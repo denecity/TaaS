@@ -1,18 +1,41 @@
-venv/
+# Python
 .venv/
-__pycache__
-*.pyc
-*.pyo
-*.pyd
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.coverage
+htmlcov/
+
+# Node / frontend
+node_modules/
+dist/
+*.tsbuildinfo
+
+# TaaS runtime data (database, content snapshots, asset cache, logs, pid files)
+TaaS/data/
+TaaS/taas.toml
 *.sqlite3
+*.sqlite
 *.db
 *.db-journal
-.DS_Store
-node_modules/
-
-makefile
-
-*.log
+*.db-wal
+*.db-shm
 logs/
+*.log
+*.pid
 
+# Client files are copyrighted game data: never commit them
+client/*
+!client/README.md
 
+# Secrets
+.env
+.env.*
+
+# OS / editors
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
