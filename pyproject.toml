@@ -1,0 +1,144 @@
+[project]
+name = "taas"
+version = "2.0.0"
+description = "Turtles-as-a-Service: server-driven control of ComputerCraft turtle swarms"
+readme = "README.md"
+requires-python = ">=3.12,<3.13"
+dependencies = [
+    "fastapi>=0.115",
+    "uvicorn[standard]>=0.32",
+    "pydantic>=2.9",
+    "pydantic-settings>=2.6",
+    "aiosqlite>=0.20",
+    "anyio>=4.6",
+    "numpy>=2.1",
+    "nbtlib>=2.0",
+    "pillow>=11.0",
+    "httpx>=0.28",
+    "mcp>=1.2",
+    "tomli-w>=1.1",
+    "python-multipart>=0.0.18",
+]
+
+[dependency-groups]
+dev = [
+    "ruff>=0.8",
+    "pyright>=1.1.390",
+    "import-linter>=2.1",
+    "pytest>=8.3",
+    "pytest-asyncio>=0.25",
+    "hypothesis>=6.120",
+    "lupa>=2.2",
+]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/taas"]
+
+[tool.uv]
+default-groups = ["dev"]
+
+# ---------------------------------------------------------------- ruff
+[tool.ruff]
+line-length = 120
+target-version = "py312"
+src = ["src", "tests", "scripts"]
+extend-exclude = ["TaaS_Legacy", "client", "frontend", "firmware", "data", "docs", "*.md"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "UP", "B", "SIM", "RUF", "ASYNC", "PL", "PT", "TID", "C4", "PIE", "RET"]
+ignore = [
+    "PLR0911", "PLR0912", "PLR0913", "PLR0915", "PLR2004",  # complexity limits: judged in review, not by counters
+    "RUF012",  # pydantic class attributes
+    "PLC0415",  # local imports are used on purpose for optional heavy modules
+    "SIM108",
+]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["PLR2004", "S101", "PLR0913"]
+
+[tool.ruff.lint.flake8-tidy-imports]
+ban-relative-imports = "parents"
+
+# ---------------------------------------------------------------- pyright
+[tool.pyright]
+include = ["src/taas"]
+exclude = ["**/__pycache__"]
+pythonVersion = "3.12"
+typeCheckingMode = "strict"
+reportMissingTypeStubs = false
+reportUnknownMemberType = false
+reportUnknownArgumentType = false
+reportUnknownVariableType = false
+reportUnknownLambdaType = false
+reportUnknownParameterType = "warning"
+reportMissingTypeArgument = "warning"
+reportPrivateUsage = false
+reportUnnecessaryIsInstance = false
+reportUnnecessaryComparison = false
+reportUnusedFunction = false
+venvPath = "."
+venv = ".venv"
+
+# ---------------------------------------------------------------- pytest
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+testpaths = ["tests"]
+markers = [
+    "ingame: runs against a real turtle (needs TAAS_INGAME_TURTLE)",
+    "slow: long scenario tests",
+]
+addopts = "-m 'not ingame'"
+filterwarnings = ["ignore::DeprecationWarning:nbtlib.*"]
+
+# ---------------------------------------------------------------- import-linter
+[tool.importlinter]
+root_package = "taas"
+include_external_packages = true
+
+[[tool.importlinter.contracts]]
+name = "Layers"
+type = "layers"
+unmatched_ignore_imports_alerting = "none"
+layers = [
+    "taas.app | taas.builtin_plugins",
+    "taas.llm | taas.api",
+    "taas.tasks",
+    "taas.skills",
+    "taas.drivers | taas.coord | taas.processes | taas.swarms | taas.blueprints",
+    "taas.world | taas.content | taas.progression | taas.fleet | taas.gateway | taas.sim",
+    "taas.db | taas.protocol | taas.plugins",
+    "taas.core",
+]
+ignore_imports = [
+    # sim shares the section format and categories with the world model (IMPLEMENTATION_PLAN 3.1)
+    "taas.sim.** -> taas.world",
+    # progression reads item data from content snapshots
+    "taas.progression.** -> taas.content",
+    # fleet consumes gateway events and requests
+    "taas.fleet.** -> taas.gateway",
+]
+
+[[tool.importlinter.contracts]]
+name = "Only the simulator driver depends on sim"
+type = "forbidden"
+source_modules = [
+    "taas.core", "taas.db", "taas.protocol", "taas.plugins", "taas.world", "taas.content",
+    "taas.progression", "taas.fleet", "taas.gateway", "taas.coord", "taas.processes", "taas.swarms",
+    "taas.blueprints", "taas.skills", "taas.tasks",
+]
+forbidden_modules = ["taas.sim"]
+
+[[tool.importlinter.contracts]]
+name = "FastAPI stays in the web edge"
+type = "forbidden"
+source_modules = [
+    "taas.core", "taas.db", "taas.protocol", "taas.plugins", "taas.world", "taas.content",
+    "taas.progression", "taas.fleet", "taas.sim", "taas.drivers", "taas.coord", "taas.processes",
+    "taas.swarms", "taas.blueprints", "taas.skills", "taas.tasks",
+]
+forbidden_modules = ["fastapi", "starlette"]

@@ -39,3 +39,10 @@ client/*
 Thumbs.db
 .idea/
 .vscode/
+
+# Frontend test output
+frontend/test-results/
+frontend/playwright-report/
+
+# Local tunnel config (points at local credentials)
+/tunnel.yml

@@ -1,0 +1,45 @@
+# TaaS 2 configuration. Copy to taas.toml (./taas.sh setup does this).
+# Every key can also be set with an environment variable: TAAS_<SECTION>__<KEY>, e.g. TAAS_SERVER__PORT=9000.
+
+[server]
+host = "0.0.0.0"
+port = 8000
+# Public URL turtles use to reach this server. The firmware installer writes <public_url>/ws/turtle
+# into the turtle's settings (http -> ws, https -> wss).
+public_url = "http://localhost:8000"
+data_dir = "data"
+
+[content]
+# Folder with the Minecraft client files (see client/README.md), or your instance folder.
+client_path = "client"
+# Where the runtime exporter writes (default: <client_path>/taas-export).
+# export_path = "client/taas-export"
+# Detected automatically when unset.
+# minecraft_version = "1.21.1"
+language = "en_us"
+
+[plugins]
+paths = ["plugins"]
+disabled = []
+
+[profiles]
+active = "vanilla"
+paths = ["profiles"]
+
+[llm]
+openrouter_api_key = ""
+model = "anthropic/claude-sonnet-4.5"
+max_steps = 24
+auto_repair = false
+
+[sim]
+# Default world for dry runs and `./taas.sh sim`: flat | layered_ores | caves | copy
+default_world = "layered_ores"
+# Ticks per operation (20 ticks = 1 s). Omitted keys use the built-in defaults.
+# [sim.tick_costs]
+# move = 8
+# dig = 8
+
+[logging]
+level = "INFO"
+json = true

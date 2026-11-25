@@ -1,0 +1,7 @@
+* text=auto eol=lf
+*.png binary
+*.jar binary
+*.nbt binary
+*.schem binary
+*.litematic binary
+*.sqlite binary

@@ -1,0 +1,21 @@
+# Backlog
+
+Work that is deliberately out of scope for the one-shot (IMPLEMENTATION_PLAN section 11), and follow-ups found while building it. Code that defers something refers to an entry by id (`# BACKLOG-7`).
+
+| Id | Item | Extension point |
+|---|---|---|
+| BACKLOG-1 | Storage-bridge logistics (AE2 ME Bridge, RS Bridge, one API since Advanced Peripherals 0.8) | `processes.StockSource`, `fetch_items` backends |
+| BACKLOG-2 | Base station: a stationary computer running the firmware, hosting Chat Box and Player Detector | Firmware runs on computers; `fleet` capabilities from peripherals |
+| BACKLOG-3 | In-game chat commands through the Chat Box | `turtle.events` bus topic, LLM planner |
+| BACKLOG-4 | Smart Glasses overlays (Overlay Module, world-space boxes and lines) | Firmware as another client kind, world model and reservations already in world coordinates |
+| BACKLOG-5 | Companion mod exporter (NeoForge/Fabric) for packs without KubeJS | `taas-export` format v1 (IMPLEMENTATION_PLAN 5.4) |
+| BACKLOG-6 | Automated smithing (`minecraft:smithing_transform`, `minecraft:smithing_trim`) | `register_machine_type`, `register_process_type` |
+| BACKLOG-7 | Automated stonecutting (`minecraft:stonecutting`): the stonecutter has no inventory, so it needs a player-like interaction | `register_process_type` |
+| BACKLOG-8 | Modded machines (Create, Mekanism, ...) as plugins | Plugin API v1, generic inventory machine |
+| BACKLOG-9 | Procedural or algorithmic structures | `build_blueprint` accepts any `Blueprint` |
+| BACKLOG-10 | Automatic site selection for machines | The "provide machine" task is `blocked` with a `site` parameter |
+| BACKLOG-11 | Gamestages and other progression systems | `register_progression_source` |
+| BACKLOG-12 | Upgrade swapping as tasks (equip a geo scanner, then the pickaxe again) | `TurtleAPI.equip_left/right`, capability probes |
+| BACKLOG-13 | Block-entity data in blueprints (chest contents, sign text) | `Blueprint.block_entities` is kept on import |
+| BACKLOG-14 | Waterlogged and multi-block-part placement (doors, beds, tall plants) | Placeability `impossible` today |
+| BACKLOG-15 | Session recording and replay for regression tests against real turtle logs | `command_log` table |

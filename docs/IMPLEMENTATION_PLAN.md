@@ -41,8 +41,8 @@ Status: ready for review. This plan is executed in one go, phase by phase, by an
 | Lint and format | `ruff` (lint + format) | |
 | Types | `pyright` in strict mode for `src/taas` | |
 | Architecture checks | `import-linter` | Contracts in section 3.1. |
-| Tests | `pytest`, `pytest-asyncio`, `hypothesis` (encoder and solver properties), `lupa` (Lua 5.4 for firmware tests) | |
-| Frontend | React 19, TypeScript (strict), Vite | |
+| Tests | `pytest`, `pytest-asyncio`, `hypothesis` (encoder and solver properties), `lupa` (its Lua 5.2 runtime for firmware tests, the closest to Cobalt) | |
+| Frontend | React 19, TypeScript 5.9 (strict; pinned below 6 for typescript-eslint and openapi-typescript), Vite | |
 | Frontend state | TanStack Query (REST), Zustand (live websocket state), React Router | |
 | UI kit | Tailwind CSS + shadcn/ui | |
 | 3D | three.js through `@react-three/fiber` + `@react-three/drei` | |
@@ -222,7 +222,7 @@ Sections and keys, each with a default in `core.config`:
 
 ### 3.13 Lua rules (firmware)
 - **Target is Cobalt (Lua 5.2 semantics).** Banned, and checked by a test that scans the source: integer division `//`, bitwise operators, `utf8.*`, `math.type`, `string.pack`, `<const>` / `<close>`, integer-specific formats on values that may be fractional.
-- The harness runs the firmware in Lua 5.4 (`lupa`) with stubs for the CC APIs. It vendors CC: Tweaked's `parallel.lua` and `textutils.lua` (MPL-2.0, with license header) into `tests/firmware/cc_rom/`, so behaviour comes from the real ROM code.
+- The harness runs the firmware in Lua 5.2 (`lupa.lua52`) with stubs for the CC APIs. It vendors CC: Tweaked's `parallel.lua` and `textutils.lua` (MPL-2.0, with license header) into `tests/firmware/cc_rom/`, so behaviour comes from the real ROM code.
 
 ---
 
