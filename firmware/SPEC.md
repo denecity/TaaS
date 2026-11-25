@@ -1,6 +1,6 @@
 # Turtle firmware v2: implementation spec
 
-Status: draft for review. Nothing here is implemented yet.
+Status: implemented in `firmware/kinsky_turtle.lua`. Acceptance tests (section 13) run in `tests/firmware/` under a Lua 5.2 CC: Tweaked emulator.
 
 This spec replaces `firmware/kinsky_turtle.lua` (v1) and its wire protocol. There is no backward compatibility. The TaaS 2 backend speaks this protocol from the start (`docs/ARCHITECTURE.md` section 5.1; server-side duties are summarised in section 12).
 
@@ -247,7 +247,7 @@ The firmware must use its own encoder. `textutils.serializeJSON` must not be use
 | `nil` | `null` |
 | boolean | `true` / `false` |
 | number, NaN or ±inf | `null` |
-| number, integral and \|x\| ≤ 2^53 | `("%d"):format(x)` |
+| number, integral and \|x\| ≤ 2^53 | `("%.0f"):format(x)` (exact in that range; `%d` is avoided because some Lua hosts limit it to a C `long`). Zero (including `-0`) is `0`. |
 | other numbers | `("%.14g"):format(x)` |
 | string | `"..."`. Escape `"` `\` `\b` `\f` `\n` `\r` `\t`. Escape every other byte `< 0x20`, `0x7F`, and every byte `≥ 0x80` as `\u00XX` (lowercase hex). Use a single `gsub` with the class `[%c"\\\128-\255]`. |
 | function | `"<function>"` |
@@ -301,7 +301,7 @@ disconnected ──connect()──► connecting ──websocket_success──�
   3. Drain the outbox in order. If a send fails partway, the unsent messages stay in the outbox, in order.
 - If `websocket_success` arrives in any other state, close that handle immediately. This covers a late success after the watchdog gave up.
 - **On `websocket_closed`** (url matches and state is `connected`): set state to `disconnected` and schedule a reconnect. Thanks to P5, a close event can never belong to a socket we closed ourselves, so no generation check is needed.
-- **When a send throws** while connected: `pcall(handle.close)`, set state to `disconnected`, put the message back at the end of the outbox, and schedule a reconnect.
+- **When a send throws** while connected: `pcall(handle.close)`, set state to `disconnected`, and schedule a reconnect. The message that failed stays at the head of the outbox, so the order is kept.
 - **Watchdog:** if the state has been `connecting` for longer than `CONNECT_TIMEOUT_S + 15` s, treat it as a failure.
 - **Reconnect delay:** 1 s for the first `RECONNECT_QUICK_TRIES` attempts. After that, `min(3 * 2^min(attempt - 5, 6), 30)` s with ±20% random jitter, and never below 0.5 s. Use `os.startTimer`; the firmware must never `sleep`.
 - **Headers:** if `settings.get("taas.token")` is a non-empty string, send `Authorization: Bearer <token>`. Otherwise send no extra headers.
@@ -502,7 +502,7 @@ These run under a CraftOS-PC headless instance, or a Lua 5.2+ harness that stubs
     - `{[16]=x}` gives an array of length 16
     - `{1, a=2}` gives `{"1":1,"a":2}`
     - a cycle gives `"<cycle>"`
-    - `"é"` (byte 0xE9) gives `"é"`
+    - `"\233"` (byte 0xE9) gives `"é"` (six ASCII characters)
     - `0/0` gives `null`
     - `2^53` gives `9007199254740992`, and `2^60` (beyond 2^53) gives `1.1529215046068e+18`
 14. **Chunking:** `exec "string.rep('a', 300000)"` produces `chunk` messages, each ≤ `max_message`, that reassemble into a valid result. An incoming chunked `exec` with a 300 KB `src` runs.
@@ -522,6 +522,6 @@ These run under a CraftOS-PC headless instance, or a Lua 5.2+ harness that stubs
 
 ## 14. File layout
 
-- `firmware/kinsky_turtle.lua`: the whole firmware, one file (turtles install it with `wget`). Sections appear in this order: constants, encoder, outbox and connection, events, environment, workers, handlers, housekeeping, main loop.
+- `firmware/kinsky_turtle.lua`: the whole firmware, one file (turtles install it with `wget`). Sections appear in this order: constants, encoder, outbox and connection, events, pose, environment, workers, handlers, housekeeping, startup, main loop.
 - `firmware/SPEC.md`: this document.
 - `firmware/spec/`: platform docs (see `firmware/spec/README.md`).
