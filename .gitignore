@@ -14,8 +14,8 @@ dist/
 *.tsbuildinfo
 
 # TaaS runtime data (database, content snapshots, asset cache, logs, pid files)
-TaaS/data/
-TaaS/taas.toml
+/data/
+/taas.toml
 *.sqlite3
 *.sqlite
 *.db

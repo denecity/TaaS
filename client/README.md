@@ -14,16 +14,16 @@ Copy these folders from your Minecraft instance (the folder that contains `mods/
 | `kubejs/` | Scripted recipe and progression changes (also where the TaaS runtime exporter writes, see below) |
 | `defaultconfigs/` | Pack-wide default configs, if the pack has them |
 | `resourcepacks/` | Only if the pack ships resource packs that change textures |
-| `taas-export/` | Output of the TaaS runtime exporter, if you ran it (see `TaaS/docs/IMPLEMENTATION_PLAN.md`, section 5.4) |
+| `taas-export/` | Output of the TaaS runtime exporter, if you ran it (see `docs/IMPLEMENTATION_PLAN.md`, section 5.4) |
 
 The vanilla client jar is not needed. TaaS downloads the official jar for the right Minecraft version into its cache on first import.
 
 ## Pointing TaaS at a different folder
-When TaaS runs on the same machine as your game, you can skip copying. Set `content.client_path` in `TaaS/taas.toml` to your instance folder instead, for example:
+When TaaS runs on the same machine as your game, you can skip copying. Set `content.client_path` in `taas.toml` to your instance folder instead, for example:
 
 ```toml
 [content]
 client_path = "C:/Users/<you>/AppData/Roaming/PrismLauncher/instances/<pack>/minecraft"
 ```
 
-The default is this folder (`../client`, relative to `TaaS/`).
+The default is this folder (`client`, relative to the repo root).
