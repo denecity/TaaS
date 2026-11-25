@@ -9,9 +9,9 @@ from __future__ import annotations
 
 import contextlib
 import logging
-from collections.abc import AsyncGenerator
+from collections.abc import AsyncGenerator, Sequence
 from dataclasses import dataclass, field
-from typing import Any
+from typing import Any, cast
 
 from fastapi import FastAPI
 
@@ -19,7 +19,11 @@ import taas
 from taas import api
 from taas.core import Bus, Clock, Config, RealClock, load_config, setup_logging, teardown_logging
 from taas.db import Database, Repositories, migrate
+from taas.drivers import Driver, RealDriver
+from taas.fleet import CapabilityProbe, FleetService, TurtleUpdate
+from taas.gateway import GatewayService
 from taas.plugins import PluginLoader
+from taas.world import BlockObservation, GeoScan, ItemObservation
 
 log = logging.getLogger("taas.app")
 
@@ -38,6 +42,25 @@ class ReadOnlyFacades:
             raise AttributeError(name) from None
 
 
+class ServiceHooks:
+    """Where drivers report what they learn: the fleet (and, from P4 on, the world model and registry)."""
+
+    def __init__(self, fleet: FleetService) -> None:
+        self.fleet = fleet
+
+    def observe(self, observations: Sequence[BlockObservation]) -> None:
+        pass
+
+    def observe_scan(self, scan: GeoScan) -> None:
+        pass
+
+    def observe_items(self, items: Sequence[ItemObservation]) -> None:
+        pass
+
+    def turtle_update(self, turtle_id: int, update: TurtleUpdate) -> None:
+        self.fleet.apply(turtle_id, update)
+
+
 @dataclass(frozen=True)
 class Services:
     """Every service, constructed by `build_services`. Started and stopped in dependency order."""
@@ -48,16 +71,35 @@ class Services:
     db: Database
     repos: Repositories
     plugins: PluginLoader
+    gateway: GatewayService
+    fleet: FleetService
+    hooks: ServiceHooks
     started_at_ms: int
     log_handlers: list[logging.Handler] = field(default_factory=list)
 
     def online_turtle_count(self) -> int:
-        return 0
+        return self.fleet.online_count()
+
+    def driver(self, turtle_id: int) -> Driver:
+        """The driver for a turtle (the real one; simulated swarms get theirs from the simulator)."""
+        rec = self.fleet.find(turtle_id)
+        return RealDriver(
+            turtle_id,
+            self.gateway,
+            clock=self.clock,
+            hooks=self.hooks,
+            dim=rec.dim if rec is not None else "minecraft:overworld",
+            peripheral_types=lambda: dict(self.plugins.registries.peripheral_types.items()),
+        )
 
     async def start(self) -> None:
+        await self.gateway.start()
+        await self.fleet.start()
         log.info("TaaS %s started", taas.__version__)
 
     async def stop(self) -> None:
+        await self.fleet.stop()
+        await self.gateway.stop()
         await self.db.close()
         teardown_logging(self.log_handlers)
 
@@ -96,6 +138,13 @@ async def build_services(config: Config, clock: Clock, *, configure_logging: boo
     )
     plugins.activate(None)
 
+    def probes() -> list[CapabilityProbe]:
+        return [cast(CapabilityProbe, p) for p in plugins.registries.capability_probes.values() if callable(p)]
+
+    gateway = GatewayService(clock, bus, repos.command_log)
+    fleet = FleetService(clock, bus, repos, gateway, probes=probes)
+    facades.extra["fleet"] = fleet
+
     return Services(
         config=config,
         clock=clock,
@@ -103,6 +152,9 @@ async def build_services(config: Config, clock: Clock, *, configure_logging: boo
         db=db,
         repos=repos,
         plugins=plugins,
+        gateway=gateway,
+        fleet=fleet,
+        hooks=ServiceHooks(fleet),
         started_at_ms=clock.now_ms(),
         log_handlers=handlers,
     )

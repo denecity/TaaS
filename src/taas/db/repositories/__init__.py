@@ -320,6 +320,7 @@ class Repositories:
     """Every repository, constructed over one database."""
 
     def __init__(self, db: Database) -> None:
+        self.db = db
         self.turtles = TurtleRepo(db)
         self.swarms = SwarmRepo(db)
         self.containers = ContainerRepo(db)

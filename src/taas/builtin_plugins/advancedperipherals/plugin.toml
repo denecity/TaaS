@@ -1,0 +1,7 @@
+id = "advancedperipherals"
+name = "Advanced Peripherals"
+version = "2.0.0"
+api = 1
+requires_mods = ["advancedperipherals"]
+after = ["computercraft"]
+description = "Typed wrappers for the Advanced Peripherals blocks and turtle upgrades TaaS uses, and their capabilities."

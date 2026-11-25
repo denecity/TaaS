@@ -140,7 +140,7 @@ name = "FastAPI stays in the web edge"
 type = "forbidden"
 source_modules = [
     "taas.core", "taas.db", "taas.protocol", "taas.plugins", "taas.world", "taas.content",
-    "taas.progression", "taas.fleet", "taas.sim", "taas.drivers", "taas.coord", "taas.processes",
-    "taas.swarms", "taas.blueprints", "taas.skills", "taas.tasks",
+    "taas.progression", "taas.fleet", "taas.gateway", "taas.sim", "taas.drivers", "taas.coord",
+    "taas.processes", "taas.swarms", "taas.blueprints", "taas.skills", "taas.tasks",
 ]
 forbidden_modules = ["fastapi", "starlette"]

@@ -1,0 +1,6 @@
+id = "computercraft"
+name = "CC: Tweaked"
+version = "2.0.0"
+api = 1
+after = ["minecraft"]
+description = "Turtle upgrade capabilities (tools, crafting table, modems) and turtle crafting. TaaS needs CC: Tweaked, so this plugin has no required mods."

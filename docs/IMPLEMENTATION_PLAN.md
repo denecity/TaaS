@@ -90,7 +90,7 @@ Status: ready for review. This plan is executed in one go, phase by phase, by an
 │   │   ├── computercraft/                # crafty-turtle crafting process, turtle upgrade capabilities
 │   │   └── advancedperipherals/          # typed peripheral wrappers, scan skills, capabilities
 │   ├── protocol/                         # firmware protocol v2 models + codec (chunking)
-│   ├── gateway/                          # turtle websocket endpoint, connections, request futures
+│   ├── gateway/                          # turtle sessions, transports, request futures (endpoint in api/)
 │   ├── fleet/                            # turtle records, health, capabilities
 │   ├── drivers/                          # TurtleAPI protocol, RealDriver, typed peripherals, pipeline
 │   ├── sim/                              # simulated world + turtles, SimDriver, scenario runner
@@ -99,14 +99,14 @@ Status: ready for review. This plan is executed in one go, phase by phase, by an
 │   ├── progression/                      # advancements, quest books, progression graph
 │   ├── processes/                        # machine types, process types, machine instances, production planning
 │   ├── coord/                            # reservations, pathfinding, deadlocks
-│   ├── tasks/                            # goals, graphs, expanders, scheduler, executor
 │   ├── skills/                           # skill framework + core skills
+│   ├── tasks/                            # goals, graphs, expanders, scheduler, executor
 │   ├── swarms/                           # swarm model, policies, containers
 │   ├── blueprints/                       # import, transform, placeability, build planning
 │   ├── llm/                              # tool definitions, MCP server, OpenRouter agent
 │   └── api/                              # REST routers, UI websocket hub, static files, firmware files
 ├── tests/
-│   ├── unit/<module>/...  conformance/  scenarios/  firmware/  api/
+│   ├── unit/<module>/...  conformance/  scenarios/  firmware/  api/  support/ (emulated turtles)
 │   └── fixtures/                         # tiny synthetic mod jars, schematics, worlds, exports
 ├── scripts/                              # gen_types.py, build_spec.py link, dev helpers
 └── frontend/
@@ -129,18 +129,22 @@ Layers, from bottom to top. A module may import only from layers below it, and f
 ```
 L0  core
 L1  db, protocol, plugins (api only)
-L2  world, content, progression, fleet, gateway, sim (world model types only)
+L2  world, content, progression, fleet, gateway, sim
 L3  drivers, coord, processes, swarms, blueprints
-L4  skills, tasks
-L5  llm, api
-L6  app (wiring), builtin_plugins (may import any public API)
+L4  skills
+L5  tasks
+L6  llm, api
+L7  app (wiring), builtin_plugins (may import any public API)
 ```
 
-- `sim` may depend on `world` (shared section format), but nothing in L0–L3 may depend on `sim` except `drivers.sim_driver`, which is created by `app` and by tests.
+- Allowed sibling imports inside L2: `sim → world` (shared section format), `progression → content`, `fleet → gateway`.
+- Nothing may import `sim` except `drivers`, `llm`, `api`, `app` and `builtin_plugins`.
+- Skills sit below tasks: expanders (in `tasks/`) look skills up by name, never the other way round. Generic skills (`run_process`, `place_machine`, `build_layer`, `clear_area`, `verify_build`) live in `skills/`; machine-specific process skills (`craft_in_turtle`, `operate_furnace_like`, ...) live in the built-in plugin that registers the process type.
 - Contracts:
   - `layers` contract for the order above.
-  - `independence` contract between sibling modules of the same layer, except for the listed allowed pairs.
-  - `forbidden` contract: no module imports `fastapi` except `api`, `gateway` and `llm`.
+  - `independence` contract between sibling modules of the same layer, except for the allowed pairs.
+  - `forbidden` contract: no module imports `fastapi` or `starlette` except `api` and `llm`. The turtle websocket endpoint is `api/turtle_ws.py`; `gateway` only sees a `Transport` protocol.
+- A test (`tests/test_repo_rules.py`) checks that cross-module imports go through the package `__init__`.
 
 ### 3.2 Wiring and state
 - `app.build_services(config, clock) -> Services` constructs every service explicitly, in dependency order. `Services` is a frozen dataclass holding them.
@@ -589,11 +593,12 @@ Each phase lists **what to build**, **key details** not covered elsewhere, and *
 ### P3: Protocol, gateway, fleet, real driver
 - `protocol/`: Pydantic models for every message in SPEC section 3, a codec (JSON, chunk split and reassembly with limits), the `Pose` model.
 - `gateway/`:
-  - `/ws/turtle` endpoint, `Connection` (send queue honouring `max_message`, request futures keyed by id, boot-id change handling)
+  - `Transport` protocol (in-memory pipe for tests), `TurtleSession` (chunking honouring `max_message`, request futures keyed by id, boot-id change handling)
   - `GatewayService.request(turtle_id, msg, timeout) -> Result`, publishing `turtle.*` events
+  - the `/ws/turtle` endpoint itself is in `api/turtle_ws.py` (FastAPI stays in the web edge)
 - `fleet/`: `FleetService` (records, persistence, health computation from 10.2, capability probes from plugins), reacting to gateway events.
 - `drivers/`: the `TurtleAPI` protocol (ARCHITECTURE 8.3), `ActionResult`, `RealDriver` (calls → `exec`/`batch`, pipeline context manager), `PeripheralProxy`, typed wrappers registered by the `advancedperipherals` plugin (geo scanner, chunky, end automata, block reader, environment detector).
-- **Done when:** gateway tests run with a fake firmware (Python implementation of the protocol under test control), including chunking, reboot detection, timeouts and abort. RealDriver unit tests run against the same fake.
+- **Done when:** gateway tests run against the real firmware in the Lua emulator (`tests/support/emulated.py`: `kinsky_turtle.lua` in the harness, bridged to `GatewayService.serve` over in-memory transports on the `VirtualClock`), including chunking, reboot detection, timeouts and abort. RealDriver and fleet tests run against the same emulated turtles.
 
 ### P4: World model, registry, profiles
 - `world/`:
@@ -612,8 +617,8 @@ Each phase lists **what to build**, **key details** not covered elsewhere, and *
   - `SimDriver`
   - `Scenario` runner on `VirtualClock`
   - tick costs from config, defaults from v1 observations, `IN_GAME_CHECKLIST` T1
-- `tests/conformance/`: one test suite parameterised over drivers. It runs against `SimDriver` in CI and against `RealDriver` + the fake firmware. A marker (`-m ingame`) allows running it against a real turtle.
-- **Done when:** the conformance suite passes for the simulator and the fake firmware.
+- `tests/conformance/`: one test suite parameterised over drivers. It runs against `SimDriver` and against `RealDriver` + the emulated firmware. A marker (`-m ingame`) allows running it against a real turtle.
+- **Done when:** the conformance suite passes for the simulator and the emulated firmware.
 
 ### P6: Coordination
 - `coord/`: `ReservationTable` (cell → holder, kind, expiry; priority rules), `Pathfinder` (A*, costs from ARCHITECTURE 9.5, dig policies, node budget, run off the event loop for big searches), `PathWalker` (reserve ahead, move, re-plan on failure, release behind), `DeadlockDetector` (wait-for graph, cycle breaking).

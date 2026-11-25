@@ -502,7 +502,7 @@ These run under a CraftOS-PC headless instance, or a Lua 5.2+ harness that stubs
     - `{[16]=x}` gives an array of length 16
     - `{1, a=2}` gives `{"1":1,"a":2}`
     - a cycle gives `"<cycle>"`
-    - `"\233"` (byte 0xE9) gives `"é"` (six ASCII characters)
+    - `"\233"` (byte 0xE9) gives `"\u00e9"` (six ASCII characters)
     - `0/0` gives `null`
     - `2^53` gives `9007199254740992`, and `2^60` (beyond 2^53) gives `1.1529215046068e+18`
 14. **Chunking:** `exec "string.rep('a', 300000)"` produces `chunk` messages, each ≤ `max_message`, that reassemble into a valid result. An incoming chunked `exec` with a 300 KB `src` runs.

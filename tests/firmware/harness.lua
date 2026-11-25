@@ -34,7 +34,12 @@ H.world = {
   slots = {},           -- slot -> {name, count}
   moves = 0,
   busy_until = 0,
+  selected = 1,
+  equipment = {},       -- left/right -> item name
 }
+
+-- Peripherals by name: { type = "geo_scanner", methods = { scanBlocks = function(r) ... end } }
+H.peripherals = {}
 
 local seq = 0
 local callbacks = {}
@@ -150,8 +155,89 @@ local function dig(dir)
   end)
 end
 
+local FUEL_VALUES = { ["minecraft:coal"] = 80, ["minecraft:charcoal"] = 80, ["minecraft:coal_block"] = 800 }
+
+local function place(dir)
+  return action(TICK, function()
+    local s = W.slots[W.selected]
+    if not s then return false, "No items to place" end
+    local x, y, z = target(dir)
+    if W.blocks[key(x, y, z)] then return false, "Cannot place block here" end
+    W.blocks[key(x, y, z)] = s.name
+    s.count = s.count - 1
+    if s.count == 0 then W.slots[W.selected] = nil end
+    queue_event("turtle_inventory")
+    return true
+  end)
+end
+
+local function inspect(dir)
+  local x, y, z = target(dir)
+  local name = W.blocks[key(x, y, z)]
+  if not name then return false, "No block to inspect" end
+  return true, { name = name, state = {}, tags = { ["minecraft:mineable/pickaxe"] = true } }
+end
+
 local function make_turtle()
   local t = {}
+  t.place = function() return place("forward") end
+  t.placeUp = function() return place("up") end
+  t.placeDown = function() return place("down") end
+  t.inspect = function() return inspect("forward") end
+  t.inspectUp = function() return inspect("up") end
+  t.inspectDown = function() return inspect("down") end
+  t.detectUp = function() local x, y, z = target("up") return W.blocks[key(x, y, z)] ~= nil end
+  t.detectDown = function() local x, y, z = target("down") return W.blocks[key(x, y, z)] ~= nil end
+  t.select = function(slot)
+    if type(slot) ~= "number" or slot < 1 or slot > 16 then error("Slot out of range", 2) end
+    W.selected = slot
+    return true
+  end
+  t.getSelectedSlot = function() return W.selected end
+  t.getItemSpace = function(slot)
+    local s = W.slots[slot or W.selected]
+    return s and (64 - s.count) or 64
+  end
+  t.transferTo = function(to, count)
+    local from = W.slots[W.selected]
+    if not from then return false end
+    local n = math.min(count or from.count, from.count)
+    local dst = W.slots[to]
+    if dst and dst.name ~= from.name then return false end
+    if not dst then dst = { name = from.name, count = 0 } W.slots[to] = dst end
+    n = math.min(n, 64 - dst.count)
+    dst.count, from.count = dst.count + n, from.count - n
+    if from.count == 0 then W.slots[W.selected] = nil end
+    return true
+  end
+  t.drop = function(count)
+    return action(TICK, function()
+      local s = W.slots[W.selected]
+      if not s then return false, "No items to drop" end
+      local n = math.min(count or s.count, s.count)
+      s.count = s.count - n
+      if s.count == 0 then W.slots[W.selected] = nil end
+      queue_event("turtle_inventory")
+      return true
+    end)
+  end
+  t.refuel = function(count)
+    local s = W.slots[W.selected]
+    if not s or not FUEL_VALUES[s.name] then return false, "Items not combustible" end
+    local n = math.min(count or s.count, s.count)
+    if W.fuel ~= "unlimited" then W.fuel = W.fuel + n * FUEL_VALUES[s.name] end
+    s.count = s.count - n
+    if s.count == 0 then W.slots[W.selected] = nil end
+    return true
+  end
+  t.getEquippedLeft = function()
+    local n = W.equipment.left
+    return n and { name = n, count = 1 } or nil
+  end
+  t.getEquippedRight = function()
+    local n = W.equipment.right
+    return n and { name = n, count = 1 } or nil
+  end
   t.forward = function() return move("forward") end
   t.back = function() return move("back") end
   t.up = function() return move("up") end
@@ -165,12 +251,12 @@ local function make_turtle()
   t.getFuelLevel = function() return W.fuel end
   t.getFuelLimit = function() return W.fuel_limit end
   t.getItemCount = function(slot)
-    local s = W.slots[slot or 1]
+    local s = W.slots[slot or W.selected]
     return s and s.count or 0
   end
   t.getItemDetail = function(slot, detailed)
     local function detail()
-      local s = W.slots[slot or 1]
+      local s = W.slots[slot or W.selected]
       if not s then return nil end
       local d = { name = s.name, count = s.count }
       if detailed then d.displayName, d.maxCount, d.tags = s.name, 64, {} end
@@ -266,12 +352,17 @@ local function websocket_async(a, headers)
         if not sock.open then error("attempt to use a closed file", 2) end
         if #msg > H.max_ws_message then error("Message is too large", 2) end
         H.sent[#H.sent + 1] = msg
+        if H.on_send then H.on_send(msg) end
       end,
-      close = function() sock.open = false end,
+      close = function()
+        if sock.open and H.on_firmware_close then H.on_firmware_close() end
+        sock.open = false
+      end,
       receive = function() error("receive is not supported by the harness", 2) end,
     }
     sock.handle = handle
     socket = sock
+    if H.on_connect then H.on_connect(url) end
     queue_event("websocket_success", url, handle)
   end)
   return true
@@ -407,9 +498,29 @@ local function make_env()
     end,
   }
   env.peripheral = {
-    getNames = function() return {} end,
-    isPresent = function() return false end,
-    getType = function() return nil end,
+    getNames = function()
+      local names = {}
+      for n in pairs(H.peripherals) do names[#names + 1] = n end
+      table.sort(names)
+      return names
+    end,
+    isPresent = function(n) return H.peripherals[n] ~= nil end,
+    getType = function(n) local p = H.peripherals[n] return p and p.type end,
+    getMethods = function(n)
+      local p = H.peripherals[n]
+      if not p then return nil end
+      local m = {}
+      for k in pairs(p.methods) do m[#m + 1] = k end
+      table.sort(m)
+      return m
+    end,
+    call = function(n, method, ...)
+      local p = H.peripherals[n]
+      if not p then error("No peripheral attached", 2) end
+      local f = p.methods[method]
+      if not f then error("No such method " .. tostring(method), 2) end
+      return f(...)
+    end,
     wrap = function() return nil end,
     find = function() return nil end,
   }
@@ -506,6 +617,16 @@ function H.run_to(t)
     end
   end
   if t > H.now then H.now = t end
+end
+
+-- Time of the next scheduled callback, or nil. Queued events count as due now.
+function H.next_due()
+  if #events > 0 then return H.now end
+  local best
+  for i = 1, #callbacks do
+    if not best or callbacks[i].due < best then best = callbacks[i].due end
+  end
+  return best
 end
 
 function H.type_line(s)

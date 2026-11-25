@@ -12,6 +12,8 @@ from fastapi import Request, WebSocket
 
 from taas.core import Bus, Clock, Config
 from taas.db import Database, Repositories
+from taas.fleet import FleetService
+from taas.gateway import GatewayService
 from taas.plugins import PluginLoader
 
 
@@ -22,6 +24,8 @@ class ApiServices(Protocol):
     db: Database
     repos: Repositories
     plugins: PluginLoader
+    gateway: GatewayService
+    fleet: FleetService
     started_at_ms: int
 
     def online_turtle_count(self) -> int: ...
