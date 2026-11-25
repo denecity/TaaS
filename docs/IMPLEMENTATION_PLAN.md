@@ -159,11 +159,12 @@ L6  app (wiring), builtin_plugins (may import any public API)
   - `RealClock` wraps asyncio.
   - `VirtualClock` is a discrete-event clock for simulations. It advances to the next scheduled wake-up when every task is waiting, so simulations run as fast as the CPU allows.
 - **Rule:** nothing outside `core.clock` calls `time.time()`, `asyncio.sleep()` or `loop.call_later()` directly. A test greps for this.
+- **External work** (SQLite threads, `anyio.to_thread`, process pools) runs inside `clock.busy()` (or `clock.run_sync`), so a `VirtualClock` never advances while it is in flight. `clock.wait_for(aw, timeout)` replaces `asyncio.wait_for`.
 
 ### 3.5 Geometry
 - `core.geometry`:
   - `Vec3(x, y, z)` (frozen, hashable, with arithmetic)
-  - `BlockPos = tuple[str, Vec3]` (dimension + position)
+  - `BlockPos(dim, x, y, z)` (frozen dataclass: dimension + position, `.vec` gives the `Vec3`)
   - `Heading(IntEnum)`: NORTH=0, EAST=1, SOUTH=2, WEST=3, with `.delta`, `.left()`, `.right()`, `.opposite()`
   - `Face(Enum)`: up, down, north, south, east, west
   - `Box(min, max)` with iteration helpers
@@ -251,7 +252,7 @@ after = ["minecraft"]               # load order hints
 ### 4.2 Loading
 1. Discover the built-in plugins and every directory in `plugins.paths`.
 2. Parse the manifests. Reject a plugin whose `api` doesn't match the core's supported range.
-3. Activate plugins whose `requires_mods` are all present in the active content snapshot (or which have none).
+3. Activate plugins whose `requires_mods` are all present in the active content snapshot (or which have none). Without an active snapshot the installed mods are unknown, so every plugin is activated and its status says so.
 4. Sort topologically by `after`, then by id.
 5. Call `register(ctx)`.
 6. **Re-activation on content change:** when the active snapshot changes, the loader recomputes the active set and rebuilds every registry from scratch. Registries are append-only during `register`, so rebuilding is deterministic.

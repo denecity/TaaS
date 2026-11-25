@@ -55,10 +55,12 @@ ignore = [
     "RUF012",  # pydantic class attributes
     "PLC0415",  # local imports are used on purpose for optional heavy modules
     "SIM108",
+    "ASYNC109",  # clock-aware timeouts are part of the Clock API
+    "UP046", "UP047",  # Generic[T] is fine
 ]
 
 [tool.ruff.lint.per-file-ignores]
-"tests/**" = ["PLR2004", "S101", "PLR0913"]
+"tests/**" = ["PLR2004", "S101", "PLR0913", "PT018", "PT012", "PT011"]
 
 [tool.ruff.lint.flake8-tidy-imports]
 ban-relative-imports = "parents"

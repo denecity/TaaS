@@ -1,1 +1,53 @@
 """SQLite access: connection management, migrations, repositories."""
+
+from taas.db.database import Database, Row, Tx, from_json, to_json
+from taas.db.migrate import Migration, available_migrations, migrate
+from taas.db.repositories import (
+    AppStateRepo,
+    BlueprintRepo,
+    CommandLogRepo,
+    ContainerRepo,
+    Doc,
+    GoalRepo,
+    GraphRepo,
+    GraphVersionRepo,
+    MachineRepo,
+    ObservedRegistryRepo,
+    ProgressionStatusRepo,
+    Repositories,
+    SimRunRepo,
+    SwarmRepo,
+    TaskLogRepo,
+    TaskRepo,
+    TurtleRepo,
+    WorldSectionRepo,
+)
+
+__all__ = [
+    "AppStateRepo",
+    "BlueprintRepo",
+    "CommandLogRepo",
+    "ContainerRepo",
+    "Database",
+    "Doc",
+    "GoalRepo",
+    "GraphRepo",
+    "GraphVersionRepo",
+    "MachineRepo",
+    "Migration",
+    "ObservedRegistryRepo",
+    "ProgressionStatusRepo",
+    "Repositories",
+    "Row",
+    "SimRunRepo",
+    "SwarmRepo",
+    "TaskLogRepo",
+    "TaskRepo",
+    "TurtleRepo",
+    "Tx",
+    "WorldSectionRepo",
+    "available_migrations",
+    "from_json",
+    "migrate",
+    "to_json",
+]
