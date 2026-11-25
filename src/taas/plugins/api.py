@@ -155,7 +155,7 @@ class PluginContext:
         self._stage("goal_expanders", kind, expander)
 
     def register_profile_rules(self, rules: Any) -> None:
-        """Default classification rules (a list of `world.ProfileRule`), applied before the active profile."""
+        """Default classification rules (a list of `world.ProfileRule`). The active profile's rules win over them."""
         self._stage("profile_rules", f"{self.plugin_id}#{len(self._staged)}", rules)
 
     def register_placement_rules(self, rules: Any) -> None:

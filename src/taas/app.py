@@ -23,7 +23,16 @@ from taas.drivers import Driver, RealDriver
 from taas.fleet import CapabilityProbe, FleetService, TurtleUpdate
 from taas.gateway import GatewayService
 from taas.plugins import PluginLoader
-from taas.world import BlockObservation, GeoScan, ItemObservation
+from taas.world import (
+    BlockObservation,
+    Classifier,
+    GeoScan,
+    ItemObservation,
+    ObservedRegistry,
+    ProfileRule,
+    ProfileService,
+    WorldService,
+)
 
 log = logging.getLogger("taas.app")
 
@@ -43,19 +52,23 @@ class ReadOnlyFacades:
 
 
 class ServiceHooks:
-    """Where drivers report what they learn: the fleet (and, from P4 on, the world model and registry)."""
+    """Where drivers report what they learn: the world model, the observed registry and the fleet."""
 
-    def __init__(self, fleet: FleetService) -> None:
+    def __init__(self, fleet: FleetService, world: WorldService, registry: ObservedRegistry) -> None:
         self.fleet = fleet
+        self.world = world
+        self.registry = registry
 
     def observe(self, observations: Sequence[BlockObservation]) -> None:
-        pass
+        self.registry.observe_blocks(observations)
+        self.world.observe(observations)
 
     def observe_scan(self, scan: GeoScan) -> None:
-        pass
+        self.registry.observe_blocks(scan.blocks)
+        self.world.observe_scan(scan)
 
     def observe_items(self, items: Sequence[ItemObservation]) -> None:
-        pass
+        self.registry.observe_items(items)
 
     def turtle_update(self, turtle_id: int, update: TurtleUpdate) -> None:
         self.fleet.apply(turtle_id, update)
@@ -73,6 +86,10 @@ class Services:
     plugins: PluginLoader
     gateway: GatewayService
     fleet: FleetService
+    profiles: ProfileService
+    classifier: Classifier
+    registry: ObservedRegistry
+    world: WorldService
     hooks: ServiceHooks
     started_at_ms: int
     log_handlers: list[logging.Handler] = field(default_factory=list)
@@ -93,6 +110,8 @@ class Services:
         )
 
     async def start(self) -> None:
+        await self.registry.start()
+        await self.world.start()
         await self.gateway.start()
         await self.fleet.start()
         log.info("TaaS %s started", taas.__version__)
@@ -100,6 +119,8 @@ class Services:
     async def stop(self) -> None:
         await self.fleet.stop()
         await self.gateway.stop()
+        await self.world.stop()
+        await self.registry.stop()
         await self.db.close()
         teardown_logging(self.log_handlers)
 
@@ -145,6 +166,21 @@ async def build_services(config: Config, clock: Clock, *, configure_logging: boo
     fleet = FleetService(clock, bus, repos, gateway, probes=probes)
     facades.extra["fleet"] = fleet
 
+    def plugin_rules() -> list[ProfileRule]:
+        out: list[ProfileRule] = []
+        for rules in plugins.registries.profile_rules.values():
+            out.extend(r for r in rules if isinstance(r, ProfileRule))
+        return out
+
+    profiles = ProfileService(
+        [config.resolve(p) for p in config.profiles.paths], config.profiles.active, plugin_rules=plugin_rules
+    )
+    classifier = Classifier(profiles)
+    registry = ObservedRegistry(clock, bus, classifier, repos.registry)
+    world = WorldService(clock, bus, repos.world_sections, registry=registry)
+    facades.extra["world"] = world
+    facades.extra["registry"] = registry
+
     return Services(
         config=config,
         clock=clock,
@@ -154,7 +190,11 @@ async def build_services(config: Config, clock: Clock, *, configure_logging: boo
         plugins=plugins,
         gateway=gateway,
         fleet=fleet,
-        hooks=ServiceHooks(fleet),
+        profiles=profiles,
+        classifier=classifier,
+        registry=registry,
+        world=world,
+        hooks=ServiceHooks(fleet, world, registry),
         started_at_ms=clock.now_ms(),
         log_handlers=handlers,
     )

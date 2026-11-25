@@ -1,0 +1,115 @@
+# Vanilla Minecraft (1.21) classification. Mod-pack profiles extend this one:
+#   name = "my-pack"
+#   extends = "vanilla"
+# Rules are evaluated in order; the first match wins. Operator overrides (set in the Registry screen) are saved
+# to vanilla.overrides.toml next to this file and win over every rule.
+
+name = "vanilla"
+description = "Vanilla blocks and items, plus the common c: tags most mods use."
+
+# -- never dig: other turtles and computers, unbreakable and structural blocks
+
+[[rule]]
+pattern = "^computercraft:"
+kind = "block"
+category = "protected"
+
+[[rule]]
+pattern = "^minecraft:(bedrock|barrier|end_portal_frame|end_portal|end_gateway|nether_portal|spawner|trial_spawner|vault|reinforced_deepslate|command_block|chain_command_block|repeating_command_block|structure_block|jigsaw|light)$"
+category = "protected"
+
+# -- dangerous to move through or next to
+
+[[rule]]
+pattern = "^minecraft:(lava|fire|soul_fire|magma_block|powder_snow|sweet_berry_bush|wither_rose|cactus|pointed_dripstone)$"
+kind = "block"
+category = "dangerous"
+
+# -- containers (never dig: they hold someone's items)
+
+[[rule]]
+tag = "c:chests"
+category = "container"
+
+[[rule]]
+tag = "c:barrels"
+category = "container"
+
+[[rule]]
+tag = "minecraft:shulker_boxes"
+kind = "block"
+category = "container"
+
+[[rule]]
+pattern = "^minecraft:(chest|trapped_chest|barrel|hopper|dropper|dispenser|furnace|blast_furnace|smoker|brewing_stand|crafter|chiseled_bookshelf|decorated_pot|ender_chest|[a-z_]*shulker_box)$"
+kind = "block"
+category = "container"
+
+# -- valuables
+
+[[rule]]
+tag = "c:ores"
+category = "valuable"
+
+[[rule]]
+pattern = "^minecraft:(deepslate_)?[a-z_]+_ore$"
+category = "valuable"
+
+[[rule]]
+pattern = "^minecraft:(ancient_debris|raw_[a-z_]+_block|amethyst_cluster|budding_amethyst)$"
+kind = "block"
+category = "valuable"
+
+[[rule]]
+tag = "c:gems"
+kind = "item"
+category = "valuable"
+
+[[rule]]
+tag = "c:raw_materials"
+kind = "item"
+category = "valuable"
+
+[[rule]]
+pattern = "^minecraft:(diamond|emerald|lapis_lazuli|redstone|quartz|raw_iron|raw_gold|raw_copper|ancient_debris|netherite_scrap|amethyst_shard|iron_ingot|gold_ingot|copper_ingot)$"
+kind = "item"
+category = "valuable"
+
+# -- falling blocks (gravity)
+
+[[rule]]
+pattern = "^minecraft:(sand|red_sand|gravel|suspicious_sand|suspicious_gravel|[a-z_]+_concrete_powder|anvil|chipped_anvil|damaged_anvil|dragon_egg|scaffolding)$"
+kind = "block"
+category = "falling"
+
+# -- junk: what mining produces in bulk
+
+[[rule]]
+tag = "minecraft:base_stone_overworld"
+category = "junk"
+
+[[rule]]
+tag = "minecraft:base_stone_nether"
+category = "junk"
+
+[[rule]]
+tag = "c:cobblestones"
+category = "junk"
+
+[[rule]]
+tag = "minecraft:dirt"
+category = "junk"
+
+[[rule]]
+pattern = "^minecraft:(stone|cobblestone|cobbled_deepslate|deepslate|granite|diorite|andesite|tuff|calcite|dirt|coarse_dirt|rooted_dirt|grass_block|podzol|mycelium|mud|clay|netherrack|basalt|smooth_basalt|blackstone|end_stone|dripstone_block|flint|gravel|sand|red_sand|soul_sand|soul_soil)$"
+category = "junk"
+
+[fuel]
+items = [
+  "minecraft:coal",
+  "minecraft:charcoal",
+  "minecraft:coal_block",
+  "minecraft:lava_bucket",
+  "minecraft:blaze_rod",
+  "minecraft:dried_kelp_block",
+]

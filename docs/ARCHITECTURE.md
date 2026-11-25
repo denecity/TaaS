@@ -418,7 +418,7 @@ Turtles never talk to each other. Every piece of coordination goes through the s
 ## 11. Mod-pack flexibility
 
 1. **Automatic registry.** Every `inspect`, `getItemDetail`, geo scan and peripheral listing adds unknown names to the registry, with tags and display names. Nothing is hard-coded to vanilla.
-2. **Classification by rules.** A mod-pack profile (`profiles/<name>.toml`) maps tags and name patterns to categories. Rules are evaluated in order, first match wins. The operator can override a single entry in the UI, and overrides are saved to the profile.
+2. **Classification by rules.** A mod-pack profile (`profiles/<name>.toml`) maps tags and name patterns to categories. Rules are evaluated in order, first match wins. The operator can override a single entry in the UI. Overrides are saved next to the profile (`profiles/<name>.overrides.toml`) and win over every rule. After the profile chain (nearest first) come its `[fuel]` items, then default rules registered by plugins.
 
    ```toml
    name = "my-pack"
@@ -453,7 +453,8 @@ Turtles never talk to each other. Every piece of coordination goes through the s
 - Each section holds:
   - a palette (block name + state → index),
   - a `uint16` index array of 4096 entries,
-  - a parallel `uint8` source array (`unknown`, `inferred`, `geo_scan`, `inspect`, `placed`),
+  - a parallel `uint8` source array (`unknown`, `blueprint_plan`, `inferred`, `geo_scan`, `placed`, `inspect`),
+  - a parallel `int64` array with the time of each cell's observation (needed for the update rules),
   - the last-changed time.
 - Sections are saved as compressed blobs in SQLite and cached in memory (LRU).
 - The **dimension** comes from the turtle's swarm or pose. It defaults to `minecraft:overworld`, and is part of every coordinate.
@@ -470,7 +471,9 @@ Turtles never talk to each other. Every piece of coordination goes through the s
 | Geo Scanner `scan(r)` | Names for every non-air block in the radius (`geo_scan`). Cells inside the radius that aren't listed become air. |
 | Block Reader | Exact block and data for one cell. |
 
-Newer observations replace older ones, except that a `geo_scan` doesn't override a more recent `inspect` of the same cell.
+Newer observations replace older ones, so a `geo_scan` doesn't override a more recent `inspect` of the same cell. For equal times the more trusted source wins (in the order of the source array). A `blueprint_plan` only fills cells nothing real has been seen in.
+
+A `placed` cell whose block name isn't known yet is stored under the item that placed it. When it is inspected later, the registry learns `places_as` / `placed_by`.
 
 ### 12.3 Streaming to the frontend
 - The frontend subscribes to a region.
