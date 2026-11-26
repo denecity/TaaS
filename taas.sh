@@ -210,9 +210,28 @@ cmd_import() {
   uv run python -m taas import "$@"
 }
 
+# Scenario groups: whole-system runs on the simulator (tests/scenarios), asserting on the end state and budgets.
+SIM_GROUPS="mining:test_tasks.py building:test_building.py coordination:test_coordination.py production:test_production.py llm:test_llm_drive.py"
+
 cmd_sim() {
-  need src/taas/sim/__init__.py P5 || return 0
-  uv run python -m taas sim "${@:-all}"
+  [ -d tests/scenarios ] || die "no tests/scenarios folder"
+  local what="${1:-all}"; shift || true
+  local group file
+  case "$what" in
+    list)
+      for group in $SIM_GROUPS; do printf '%s%s%s
+' "$C_BOLD" "${group%%:*}" "$C_RESET"
+        uv run pytest "tests/scenarios/${group#*:}" --collect-only -q -p no:cacheprovider 2>/dev/null | sed -n 's/.*::test_/  /p' | tr _ ' '
+      done
+      return 0 ;;
+    all) uv run pytest tests/scenarios -v -p no:cacheprovider "$@"; return ;;
+  esac
+  for group in $SIM_GROUPS; do
+    [ "${group%%:*}" = "$what" ] && file="${group#*:}"
+  done
+  if [ -n "${file:-}" ]; then uv run pytest "tests/scenarios/$file" -v -p no:cacheprovider "$@"
+  else uv run pytest tests/scenarios -v -p no:cacheprovider -k "$what" "$@"  # any part of a scenario name
+  fi
 }
 
 cmd_tunnel() {
@@ -250,7 +269,7 @@ Usage: ./taas.sh [command] [args]
   8  test      run pytest (extra arguments are passed through)
   9  check     every quality gate
  10  import    import mod-pack content from the configured client path
- 11  sim       run a simulation scenario headless (name, or "all")
+ 11  sim       simulated scenarios: all | list | mining | building | coordination | production | llm | <name part>
  12  tunnel    start or stop cloudflared with tunnel.yml
  13  firmware  print the turtle install command
   0  quit

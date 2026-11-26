@@ -11,7 +11,7 @@ Work that is deliberately out of scope for the one-shot (IMPLEMENTATION_PLAN sec
 | BACKLOG-5 | Companion mod exporter (NeoForge/Fabric) for packs without KubeJS | `taas-export` format v1 (IMPLEMENTATION_PLAN 5.4) |
 | BACKLOG-6 | Automated smithing (`minecraft:smithing_transform`, `minecraft:smithing_trim`) | `register_machine_type`, `register_process_type` |
 | BACKLOG-7 | Automated stonecutting (`minecraft:stonecutting`): the stonecutter has no inventory, so it needs a player-like interaction | `register_process_type` |
-| BACKLOG-8 | Modded machines (Create, Mekanism, ...) as plugins | Plugin API v1, generic inventory machine |
+| BACKLOG-8 | Modded machines (Create, Mekanism, ...) as plugins | Plugin API v1, generic inventory machine; how-to and example in `docs/PLUGIN_GUIDE.md` |
 | BACKLOG-9 | Procedural or algorithmic structures | `build_blueprint` accepts any `Blueprint` |
 | BACKLOG-10 | Site selection for multiblock machines and machine layouts (today `place_machine` picks the nearest free known cell next to storage for single-block machines) | `place_machine` takes explicit `x`/`y`/`z`; `skills/core/processing.find_site` |
 | BACKLOG-11 | Gamestages and other progression systems | `register_progression_source` |

@@ -1,4 +1,4 @@
-"""Command line: `python -m taas [serve|import|sim]`."""
+"""Command line: `python -m taas [serve|import]` (`./taas.sh sim` runs the simulator scenarios through pytest)."""
 
 from __future__ import annotations
 

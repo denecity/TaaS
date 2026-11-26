@@ -33,7 +33,7 @@ max_steps = 24
 auto_repair = false
 
 [sim]
-# Default world for dry runs and `./taas.sh sim`: flat | layered_ores | caves | copy
+# Default world for dry runs (Staging "Simulate"): flat | layered_ores | caves | copy (a copy of the known world)
 default_world = "layered_ores"
 # Ticks per operation (20 ticks = 1 s). Omitted keys use the built-in defaults.
 # [sim.tick_costs]

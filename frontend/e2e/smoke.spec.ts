@@ -19,6 +19,11 @@ test("mine a box with a simulated swarm", async ({ page, request }) => {
   await page.goto("/fleet");
   await expect(page.locator("[data-turtle]")).toHaveCount(2);
   await expect(page.getByText("e2e").first()).toBeVisible();
+  // The simulated swarm comes with its storage chest.
+  await page.locator(`[data-swarm="${live.swarm_id}"]`).getByRole("button", { name: "swarm menu" }).click();
+  await page.getByRole("menuitem", { name: "Containers" }).click();
+  await expect(page.locator("[data-container]")).toHaveCount(1);
+  await page.keyboard.press("Escape");
 
   // World: switch to the sim's dimension, draw a 2x2x2 box under the turtles and create the goal.
   await page.goto("/world");

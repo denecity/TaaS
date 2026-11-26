@@ -1,0 +1,9 @@
+id = "crushers"
+name = "Crushers (example)"
+version = "1.0.0"
+api = 1
+# Only active when the content snapshot contains this mod (always active when there is no snapshot).
+requires_mods = ["crushers"]
+# Plugins that must register before this one (it may then override their entries).
+after = ["minecraft"]
+description = "Example from docs/PLUGIN_GUIDE.md: a single-block machine with item ports, run by the generic operate_inventory_machine skill."

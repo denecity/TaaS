@@ -46,7 +46,7 @@ default-groups = ["dev"]
 line-length = 120
 target-version = "py312"
 src = ["src", "tests", "scripts"]
-extend-exclude = ["TaaS_Legacy", "client", "frontend", "firmware", "data", "docs", "*.md"]
+extend-exclude = ["client", "frontend", "firmware", "data", "docs", "*.md"]
 
 [tool.ruff.lint]
 select = ["E", "F", "W", "I", "UP", "B", "SIM", "RUF", "ASYNC", "PL", "PT", "TID", "C4", "PIE", "RET"]

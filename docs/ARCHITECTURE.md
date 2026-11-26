@@ -1,6 +1,6 @@
 # TaaS 2: architecture
 
-Status: draft for review. It describes the target system. The v1 code in `TaaS_Legacy/` is a proof of concept. TaaS 2 is a complete rewrite at the repo root, built in one pass (section 18). `TaaS_Legacy/` is deleted once the rewrite is done.
+Status: implemented. TaaS 2 is a complete rewrite of the v1 proof of concept, built in one pass (section 18). What still needs a real game to confirm is tracked in [IN_GAME_CHECKLIST.md](IN_GAME_CHECKLIST.md).
 
 Companion documents:
 - [`firmware/SPEC.md`](../firmware/SPEC.md): turtle firmware v2 and the wire protocol.
@@ -78,7 +78,7 @@ All server modules run in one asyncio process. Modules talk to each other throug
 
 ## 4. Repository layout
 
-The repo root is the TaaS 2 code base. Next to it are `client/` (copied Minecraft client files, not committed) and, until the rewrite is done, `TaaS_Legacy/` (the v1 proof of concept, read-only).
+The repo root is the TaaS 2 code base. Next to it is `client/` (copied Minecraft client files, not committed).
 
 The full file layout, including the module list, is in [IMPLEMENTATION_PLAN.md section 2](IMPLEMENTATION_PLAN.md#2-repository-layout). The backend is the Python package `src/taas/`, with one sub-package per module described in section 5.
 

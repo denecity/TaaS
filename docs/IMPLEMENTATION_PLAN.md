@@ -12,7 +12,7 @@ Status: ready for review. This plan is executed in one go, phase by phase, by an
 
 ## 0. Rules for the implementer
 
-1. **All code is new.** `TaaS_Legacy/` is read for reference: what worked in game, which CC calls behaved how. Nothing is imported or copied from it wholesale. It is deleted in P13, once nothing refers to it anymore.
+1. **All code is new.** The v1 proof of concept (`TaaS_Legacy/`, deleted in P13; it is in the git history) was read for reference only: what worked in game, which CC calls behaved how. Nothing was imported or copied from it wholesale.
 2. **Work phase by phase** (section 9). Every phase ends with lint, type check and tests all passing. Each phase is committed separately with the message `taas2: P<n> <title>`.
 3. **No stubs for anything in scope.** If a feature is in scope (section 9), it is implemented completely. Anything out of scope (section 11) has its extension point in place and is listed in `docs/BACKLOG.md`.
 4. **No `TODO`/`FIXME` comments** without a matching `docs/BACKLOG.md` entry referenced by id (`# BACKLOG-12`).
@@ -62,10 +62,10 @@ Status: ready for review. This plan is executed in one go, phase by phase, by an
 ├── pyproject.toml  uv.lock  taas.toml.example
 ├── taas.sh                                    # terminal menu + subcommands (section 8)
 ├── client/                                    # copied client files (ignored, see client/README.md)
-├── TaaS_Legacy/                               # v1 proof of concept, read-only; deleted in P13
 ├── docs/
 │   ├── ARCHITECTURE.md  IMPLEMENTATION_PLAN.md  BACKLOG.md
 │   ├── IN_GAME_CHECKLIST.md  OPERATOR_GUIDE.md  PLUGIN_GUIDE.md
+│   └── examples/plugins/crushers/        # the plugin guide's example (tested)
 ├── firmware/
 │   ├── SPEC.md  spec/                    # platform docs (CC: Tweaked, Advanced Peripherals)
 │   ├── kinsky_turtle.lua                 # firmware v2
@@ -566,9 +566,9 @@ class Machine(BaseModel):             # an instance in the world
 | 6 | `status` | Process state, URL, connected turtles count (from `/api/health`), active content snapshot. |
 | 7 | `logs` | Follow `data/logs/taas.jsonl`, pretty-printed. |
 | 8 | `test` | `uv run pytest` (passes extra arguments through). |
-| 9 | `check` | All the quality gates from 3.12. |
+| 9 | `check` | All the quality gates from 3.12. `check --e2e` adds the Playwright smoke test (needs Chrome installed). |
 | 10 | `import` | Run a content import from the configured client path, with progress output. |
-| 11 | `sim` | Run a named simulation scenario headless and print the report. |
+| 11 | `sim` | The whole-system scenarios (`tests/scenarios/`) on the simulator: `all`, `list`, a group (`mining`, `building`, `coordination`, `production`, `llm`) or part of a scenario name. |
 | 12 | `tunnel` | Start or stop `cloudflared` with `tunnel.yml` if configured (carried over from v1, now a single port). |
 | 13 | `firmware` | Print the turtle install command (`wget run <public_url>/firmware/install.lua`). |
 | 0 | `quit` | |
