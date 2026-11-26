@@ -11,6 +11,8 @@ from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from typing import Any
 
+import numpy as np
+
 from taas.core import OVERWORLD, BlockPos, Box, Bus, Clock, TaasModel, Vec3
 from taas.db import WorldSectionRepo
 from taas.world.observations import BlockObservation, GeoScan, Source
@@ -248,6 +250,28 @@ class WorldService:
 
     async def find(self, dim: str, box: Box, predicate: Callable[[Cell], bool]) -> list[Vec3]:
         return [v for v, c in await self.region(dim, box) if predicate(c)]
+
+    async def locate(self, block: str, *, dim: str | None = None, limit: int = 100) -> list[BlockPos]:
+        """Known cells holding `block` (in any state), searched through every stored section in key order."""
+        out: list[BlockPos] = []
+        for d, key in self.stored_keys(dim):
+            s = await self.section(d, key)
+            if s is None:
+                continue
+            idx = [i for i, b in enumerate(s.palette) if b.name == block]
+            if not idx:
+                continue
+            hits = np.flatnonzero(np.isin(s.blocks, idx) & (s.sources != Source.UNKNOWN))
+            for i in hits[: limit - len(out)]:
+                v = index_pos(key, int(i))
+                out.append(BlockPos(d, v.x, v.y, v.z))
+            if len(out) >= limit:
+                break
+        return out
+
+    def dims(self) -> list[str]:
+        """Dimensions with stored or loaded sections."""
+        return sorted({k[0] for k in self.stored_keys()})
 
     def category(self, cell: Cell) -> str | None:
         """The registry category of a cell's block (None for air or unknown cells)."""

@@ -8,13 +8,14 @@ const backend = process.env.TAAS_BACKEND ?? "http://127.0.0.1:8000";
 
 export default defineConfig({
   plugins: [react(), tailwindcss()],
-  resolve: { alias: { "@": path.resolve(__dirname, "src") } },
+  resolve: { alias: { "@": path.resolve(import.meta.dirname, "src") } },
   server: {
     port: 5173,
     proxy: {
       "/api": backend,
       "/firmware": backend,
       "/mcp": backend,
+      "/openapi.json": backend,
       "/ws": { target: backend.replace(/^http/, "ws"), ws: true },
     },
   },

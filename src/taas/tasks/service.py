@@ -31,7 +31,7 @@ from taas.tasks.models import (
     Task,
     TaskError,
     TaskGraph,
-    TaskProgress,
+    TaskProgressed,
     TaskStatus,
     TaskUpdated,
 )
@@ -118,6 +118,11 @@ class TaskService:
         if g is None:
             raise NotFound(f"graph {graph_id} not found", details={"graph_id": graph_id})
         return g
+
+    async def versions(self, graph_id: str) -> list[dict[str, Any]]:
+        """Every version of a graph, oldest first: `{version, t, author, patch}` (the first holds the created specs)."""
+        self.graph(graph_id)
+        return await self.repos.graph_versions.list(graph_id) if self.repos is not None else []
 
     def task(self, task_id: str) -> Task:
         gid = self._graph_of.get(task_id)
@@ -578,7 +583,7 @@ class TaskService:
         await self._save(t, t.status)
         self.bus.publish(
             "task.progress",
-            TaskProgress(task_id=t.id, graph_id=t.graph_id, turtle_id=turtle_id, progress=fraction, note=note),
+            TaskProgressed(task_id=t.id, graph_id=t.graph_id, turtle_id=turtle_id, progress=fraction, note=note),
         )
 
     async def save_checkpoint(self, task_id: str, state: dict[str, Any]) -> None:

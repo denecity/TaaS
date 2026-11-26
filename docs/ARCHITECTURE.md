@@ -522,12 +522,12 @@ All REST routes are under `/api`.
 |---|---|
 | Turtles | `GET /turtles`, `GET`/`DELETE /turtles/{id}` (forget an offline turtle), `POST /turtles/{id}/pose`, `/swarm`, `/exec` (operator console), `/abort`, `/refresh` |
 | Swarms and containers | CRUD `/swarms`, `GET /swarms/{id}/stock`, CRUD `/containers` (with their known items) |
-| Goals and graphs | `GET`/`POST /goals` (creates a draft graph), `GET`/`DELETE /goals/{id}`, `POST /goals/{id}/commit`, `/pause`, `/resume`, `/cancel`, `GET /graphs/{id}` (with its tasks), `PATCH /graphs/{id}` (structural edits against `base_version`, which bump the version) |
+| Goals and graphs | `GET`/`POST /goals` (creates a draft graph), `GET`/`DELETE /goals/{id}`, `POST /goals/{id}/commit`, `/pause`, `/resume`, `/cancel`, `GET /graphs/{id}` (with its tasks), `PATCH /graphs/{id}` (structural edits against `base_version`, which bump the version), `GET /graphs/{id}/versions` (the patch history) |
 | Tasks | `GET /tasks/{id}`, `GET /tasks/{id}/log`, `POST /tasks/{id}/retry`, `/cancel`, `/pause`, `/resume`, `/assign` |
 | Skills and goal kinds | `GET /skills`, `GET /goal-kinds` (names, descriptions, JSON schemas) |
-| World | `GET /world/sections?x1=...&z2=...` (base64 section arrays), `GET /world/block?x=&y=&z=`, `GET /world/stats`, `GET /reservations` |
-| Registry and profiles | `GET /registry`, `PATCH /registry/{kind}/{name}` (category override), `PUT /registry/placements`, `GET /profiles`, `POST /profiles/active`, `POST /profiles/reload` |
-| Content | `GET /content`, snapshots (list, activate, delete), `POST /content/import`, `GET /content/report`, `/mods`, items (search, detail, icon), uses, blocks, recipes, recipe types, tags |
+| World | `GET /world/sections?x1=...&z2=...` (base64 section arrays), `GET /world/block?x=&y=&z=`, `GET /world/find?block=` (known cells holding a block), `GET /world/dims`, `GET /world/stats`, `GET /reservations` |
+| Registry and profiles | `GET /registry`, `PATCH /registry/{kind}/{name}` (category override), `PUT /registry/placements`, `GET /profiles`, `POST /profiles/active`, `POST /profiles/reload`, `GET /registry/diff` (content vs what turtles observed) |
+| Content | `GET /content`, snapshots (list, activate, delete), `POST /content/import`, `GET /content/report`, `/mods`, items (search by name or id, `@mod`, `#tag`; detail, icon), uses, blocks, recipes, recipe types, tags, `GET /content/atlas` + `/content/atlas/{page}` (texture atlas), `POST /content/render` (render descriptors per block) |
 | Progression and production | `GET /progression/nodes`, `GET`/`PUT /swarms/{id}/progression`, `GET /machine-types`, `GET /process-types`, CRUD `/machines`, `POST /plan` |
 | Blueprints | `GET`/`POST /blueprints` (upload), `GET`/`DELETE /blueprints/{id}`, `GET /blueprints/{id}/blocks`, `PUT /blueprints/{id}/mapping`, `POST /blueprints/{id}/preview` (transform + placeability + BOM), `POST /blueprints/{id}/place` (creates a build goal) |
 | Simulation | `GET /sim/worlds`, `GET`/`POST /sim/runs` (dry-run a goal against a copy of the world model), `GET /sim/runs/{id}`, `GET`/`POST /sim/live`, `DELETE /sim/live/{swarm}` (simulated swarms inside the server) |
@@ -639,13 +639,16 @@ React + TypeScript + Vite in `frontend/`. Served by FastAPI in production, and b
 |---|---|
 | **Fleet** | Turtles grouped by swarm: status, health flags, fuel, inventory, current task, pose and its source. Actions: set pose, change swarm, open console. |
 | **Staging** | A React Flow view of a swarm's task graphs. Node colour is the status, edges are dependencies. Side panel for task details, parameter forms built from skill schemas, and edit, retry, cancel and assign actions. Draft/commit workflow and a version history. |
-| **World** | A react-three-fiber voxel view with instanced meshes per section, coloured by category and filterable by category or source. Layers: turtles (live), reservations, task position hints, blueprint ghosts. Click a cell to see the block, source and age. |
+| **World** | A react-three-fiber voxel view: one merged face mesh per section (built in a web worker, hidden faces culled), textured from the content atlas or coloured by category or source. Layers: turtles (live), reservations, task position hints, machines, blueprint ghosts, simulation overlay. Click a cell to see the block, source and age; select a box to mine it. |
+| **Items** | JEI-like browser: recipes, uses, tags, drops, where an item was seen, stock, and an "obtain N" goal with a production-plan preview. |
+| **Progression** | Quest chapters or advancement trees, node status per swarm, "pursue". |
 | **Blueprints** | Upload, list, preview (BOM, placeability), then place through the World screen. |
-| **Registry** | Blocks and items, categories, unknown queue, placement mappings. |
-| **Console** | Live logs filtered by turtle, task or swarm. A raw `exec` box per turtle. The LLM chat panel. |
-| **Settings** | Profiles, swarm policies, OpenRouter key and model, simulation defaults. |
+| **Machines** | Machine types and instances; register one, or build one (a `place_machine` task, or a `build_blueprint` goal for multiblocks). |
+| **Registry** | Blocks and items, categories, unknown queue, profiles, and the difference between content and the running game. |
+| **Console** | Live logs filtered by turtle, task or level. The LLM chat panel with repair proposals. Simulation runs. (The raw `exec` box is in the Fleet turtle detail.) |
+| **Settings** | Runtime settings (OpenRouter key and model, simulation defaults), firmware install command, content import and snapshots, plugins. Swarm policies are edited on the Fleet screen. |
 
-State: TanStack Query for REST, plus one websocket connection feeding a small store (Zustand) through topic subscriptions.
+State: TanStack Query for REST, plus one websocket connection feeding small stores (Zustand) through topic subscriptions. Screens load lazily, so three.js and elk stay out of the first bundle.
 
 ---
 

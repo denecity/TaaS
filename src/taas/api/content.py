@@ -4,9 +4,10 @@ from __future__ import annotations
 
 import asyncio
 import logging
-from typing import Any
+from typing import Annotated, Any
 
 from fastapi import APIRouter, Response
+from fastapi import Path as FastApiPath
 from fastapi.responses import FileResponse
 from pydantic import Field
 
@@ -102,6 +103,41 @@ async def item_icon(svc: Svc, item_id: str) -> FileResponse:
     if not path.is_file():
         raise NotFound(f"no icon for {item_id}")
     return FileResponse(path, media_type="image/png", headers={"Cache-Control": "max-age=86400"})
+
+
+# -- render data for the World screen (textures and block models of the active snapshot)
+
+MAX_RENDER_BLOCKS = 4096
+ATLAS_PAGE_RE = r"^page_[0-9]+\.png$"
+
+
+class RenderIn(TaasModel):
+    blocks: list[str] = Field(min_length=1, max_length=MAX_RENDER_BLOCKS)
+
+
+@router.get("/content/atlas")
+async def atlas(svc: Svc) -> FileResponse:
+    """`atlas.json`: page count, page size, and texture to `{page, x, y, w, h, frames}`."""
+    path = svc.content.asset_path("atlas/atlas.json")
+    return FileResponse(path, media_type="application/json", headers={"Cache-Control": "no-cache"})
+
+
+@router.get("/content/atlas/{page}")
+async def atlas_page(svc: Svc, page: Annotated[str, FastApiPath(pattern=ATLAS_PAGE_RE)]) -> FileResponse:
+    path = svc.content.asset_path(f"atlas/{page}")
+    return FileResponse(path, media_type="image/png", headers={"Cache-Control": "no-cache"})
+
+
+@router.post("/content/render", response_model=dict[str, dict[str, dict[str, Any]]])
+async def render(svc: Svc, body: RenderIn) -> dict[str, dict[str, dict[str, Any]]]:
+    """Render descriptors by block and block state key (`""` for blocks without states, `multipart` for
+    multipart blocks). Blocks the snapshot doesn't know are left out."""
+    out: dict[str, dict[str, dict[str, Any]]] = {}
+    for b in dict.fromkeys(body.blocks):
+        d = await svc.content.descriptors(b)
+        if d:
+            out[b] = d
+    return out
 
 
 class ItemDetail(TaasModel):

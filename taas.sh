@@ -178,7 +178,8 @@ for line in sys.stdin:
 cmd_test() { uv run pytest "$@"; }
 
 cmd_check() {
-  local failed=0
+  local failed=0 e2e=0
+  [ "${1:-}" = "--e2e" ] && e2e=1
   step() {
     local name="$1"; shift
     printf '%s\n' "${C_BOLD}-- $name${C_RESET}"
@@ -194,6 +195,8 @@ cmd_check() {
     step "frontend typecheck" npm --prefix frontend run typecheck
     step "frontend tests" npm --prefix frontend run test
     step "frontend build" npm --prefix frontend run build
+    # needs Google Chrome installed (Playwright's `chrome` channel); starts its own server on port 8799
+    [ "$e2e" = 1 ] && step "frontend e2e" npm --prefix frontend run e2e
   fi
   if [ -f scripts/gen_types.py ]; then
     step "generated API types" uv run python scripts/gen_types.py --check

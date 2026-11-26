@@ -2,7 +2,13 @@
 
 from __future__ import annotations
 
+from pathlib import Path
+
+from taas.content import ImportRequest, build_snapshot
+from taas.core import OVERWORLD, BlockPos
+from taas.world import BlockObservation
 from tests.api.conftest import Api
+from tests.support.contentpack import build_client
 from tests.support.production import SNAP_ID, write_snapshot
 
 
@@ -81,3 +87,44 @@ async def test_progression_machines_and_plan(api: Api) -> None:
     assert plan["unresolved"] == []
     assert (await c.post("/api/plan", json={"items": {}})).status_code == 422
     assert (await c.post("/api/plan", json={"items": {"minecraft:torch": 1}, "swarm_id": "x"})).status_code == 404
+
+
+async def test_atlas_and_render_descriptors(api: Api, tmp_path: Path) -> None:
+    c = api.client
+    assert (await c.get("/api/content/atlas")).status_code == 404  # no snapshot yet
+    root = tmp_path / "pack"
+    build_client(root)
+    client = root / "client"
+    info = build_snapshot(
+        ImportRequest(
+            client_path=client,
+            content_dir=api.services.config.data_dir / "content",
+            export_path=client / "taas-export",
+            vanilla_jar=root / "vanilla" / "client.jar",
+            plugin_paths=[root / "plugins"],
+            now_ms=1,
+        ),
+        lambda _p: None,
+    )
+    assert (await c.post(f"/api/content/snapshots/{info.id}/activate")).status_code == 200
+    atlas = (await c.get("/api/content/atlas")).json()
+    assert atlas["pages"] >= 1 and "minecraft:block/stone" in atlas["textures"]
+    page = await c.get("/api/content/atlas/page_0.png")
+    assert page.status_code == 200 and page.content[:4] == b"\x89PNG"
+    assert (await c.get("/api/content/atlas/..%2Fatlas.json")).status_code in (404, 422)
+    assert (await c.get("/api/content/atlas/page_99.png")).status_code == 404
+    r = await c.post("/api/content/render", json={"blocks": ["minecraft:stone", "minecraft:poppy", "nope:nope"]})
+    out = r.json()
+    assert out["minecraft:stone"][""]["kind"] == "cube" and out["minecraft:poppy"][""]["kind"] == "cross"
+    assert "nope:nope" not in out
+    assert (await c.post("/api/content/render", json={"blocks": []})).status_code == 422
+    api.services.hooks.observe(
+        [
+            BlockObservation(BlockPos(OVERWORLD, 0, 63, 0), "minecraft:stone", "inspect", 0),
+            BlockObservation(BlockPos(OVERWORLD, 1, 63, 0), "othermod:thing", "inspect", 0),
+        ]
+    )
+    diff = (await c.get("/api/registry/diff")).json()
+    assert diff["snapshot_id"] == info.id and diff["declared"]["block"] > 0
+    assert diff["unknown_to_content"]["block"] == ["othermod:thing"] and diff["unknown_mods"] == ["othermod"]
+    assert "fakemod" in diff["unseen_mods"] and "minecraft" not in diff["unseen_mods"]

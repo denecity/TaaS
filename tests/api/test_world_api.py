@@ -35,6 +35,12 @@ async def test_sections_block_and_stats(api: Api) -> None:
     assert stats["loaded_sections"] >= 1
     r = await c.get("/api/world/sections", params={"x1": 0, "y1": 0, "z1": 0, "x2": 4000, "y2": 300, "z2": 4000})
     assert r.status_code == 422  # too large a region
+    name = api.sim.name(Vec3(1, 63, 1))
+    found = (await c.get("/api/world/find", params={"block": name, "limit": 5})).json()
+    assert 1 <= len(found) <= 5 and all(f["dim"] == OVERWORLD for f in found)
+    assert all(api.sim.name(Vec3(f["x"], f["y"], f["z"])) == name for f in found)
+    assert (await c.get("/api/world/find", params={"block": "nope:nope"})).json() == []
+    assert OVERWORLD in (await c.get("/api/world/dims")).json()
 
 
 async def test_registry_and_profiles(api: Api) -> None:
@@ -55,6 +61,8 @@ async def test_registry_and_profiles(api: Api) -> None:
     assert next(p for p in after if p["name"] == target)["active"] is True
     assert (await c.post("/api/profiles/active", json={"name": "nope"})).status_code == 404
     assert (await c.post("/api/profiles/reload")).status_code == 200
+    diff = (await c.get("/api/registry/diff")).json()
+    assert diff["snapshot_id"] is None and diff["observed"]["block"] >= 1 and diff["unknown_to_content"] == {}
 
 
 async def test_reservations(api: Api) -> None:

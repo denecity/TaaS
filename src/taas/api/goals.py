@@ -122,6 +122,19 @@ async def get_graph(svc: Svc, graph_id: str) -> GraphView:
     return GraphView.of(svc.tasks.graph(graph_id))
 
 
+class GraphVersion(TaasModel):
+    version: int
+    t: int
+    author: str
+    patch: dict[str, Any]
+
+
+@router.get("/graphs/{graph_id}/versions", response_model=list[GraphVersion])
+async def graph_versions(svc: Svc, graph_id: str) -> list[GraphVersion]:
+    """The graph's history: one entry per version with the patch that made it."""
+    return [GraphVersion.model_validate(v) for v in await svc.tasks.versions(graph_id)]
+
+
 @router.patch("/graphs/{graph_id}", response_model=GraphUpdated)
 async def patch_graph(svc: Svc, graph_id: str, body: GraphPatch) -> GraphUpdated:
     """Structural edits (add, remove, update tasks and edges); bumps the version. `base_version` guards races."""

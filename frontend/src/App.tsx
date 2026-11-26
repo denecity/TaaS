@@ -12,7 +12,10 @@ import {
   TrophyIcon,
 } from "lucide-react";
 import { NavLink, Outlet } from "react-router";
+import { useLive } from "@/api/live";
 import { cn } from "@/lib/utils";
+import { useContent } from "@/stores/contentStore";
+import { useFleet } from "@/stores/fleetStore";
 
 export interface ScreenDef {
   path: string;
@@ -33,7 +36,27 @@ export const SCREENS: ScreenDef[] = [
   { path: "settings", title: "Settings", icon: SettingsIcon },
 ];
 
-export function Shell({ status }: { status?: React.ReactNode }) {
+function StatusLine() {
+  const ws = useLive();
+  const online = useFleet((s) => Object.values(s.turtles).filter((t) => t.online).length);
+  const total = useFleet((s) => Object.keys(s.turtles).length);
+  const snapshot = useContent((s) => s.status?.active?.pack_name ?? s.status?.active?.id);
+  const importing = useContent((s) => s.status?.importing);
+  return (
+    <div className="space-y-0.5" data-ws={ws}>
+      <div className="flex items-center gap-1.5">
+        <span className={cn("size-2 rounded-full", ws === "open" ? "bg-success" : ws === "connecting" ? "bg-warning" : "bg-destructive")} />
+        {ws === "open" ? "live" : ws === "connecting" ? "connecting" : "offline, retrying"}
+      </div>
+      <div>
+        {online}/{total} turtles online
+      </div>
+      <div className="truncate">{importing ? "importing content…" : (snapshot ?? "no content")}</div>
+    </div>
+  );
+}
+
+export function Shell() {
   return (
     <div className="flex h-full">
       <nav className="flex w-44 shrink-0 flex-col gap-0.5 border-r bg-card/40 p-2">
@@ -56,7 +79,9 @@ export function Shell({ status }: { status?: React.ReactNode }) {
             {s.title}
           </NavLink>
         ))}
-        <div className="mt-auto px-2 pb-1 text-xs text-muted-foreground">{status}</div>
+        <div className="mt-auto px-2 pb-1 text-xs text-muted-foreground">
+          <StatusLine />
+        </div>
       </nav>
       <main className="min-w-0 flex-1 overflow-hidden">
         <Outlet />

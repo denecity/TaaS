@@ -40,7 +40,7 @@ from taas.tasks.models import (
     Task,
     TaskError,
     TaskGraph,
-    TaskProgress,
+    TaskProgressed,
     TaskStatus,
     TaskUpdated,
 )
@@ -83,7 +83,7 @@ __all__ = [
     "Task",
     "TaskError",
     "TaskGraph",
-    "TaskProgress",
+    "TaskProgressed",
     "TaskService",
     "TaskStatus",
     "TaskUpdated",

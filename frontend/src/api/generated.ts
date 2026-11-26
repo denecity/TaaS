@@ -165,6 +165,43 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/content/atlas": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Atlas
+         * @description `atlas.json`: page count, page size, and texture to `{page, x, y, w, h, frames}`.
+         */
+        get: operations["atlas_api_content_atlas_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/content/atlas/{page}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Atlas Page */
+        get: operations["atlas_page_api_content_atlas__page__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/content/blocks/{block_id}": {
         parameters: {
             query?: never;
@@ -315,6 +352,27 @@ export interface paths {
         get: operations["recipe_api_content_recipes__recipe_id__get"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/content/render": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Render
+         * @description Render descriptors by block and block state key (`""` for blocks without states, `multipart` for
+         *     multipart blocks). Blocks the snapshot doesn't know are left out.
+         */
+        post: operations["render_api_content_render_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -566,6 +624,26 @@ export interface paths {
          * @description Structural edits (add, remove, update tasks and edges); bumps the version. `base_version` guards races.
          */
         patch: operations["patch_graph_api_graphs__graph_id__patch"];
+        trace?: never;
+    };
+    "/api/graphs/{graph_id}/versions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Graph Versions
+         * @description The graph's history: one entry per version with the patch that made it.
+         */
+        get: operations["graph_versions_api_graphs__graph_id__versions_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/api/health": {
@@ -923,6 +1001,23 @@ export interface paths {
         };
         /** Registry */
         get: operations["registry_api_registry_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/registry/diff": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Registry Diff */
+        get: operations["registry_diff_api_registry_diff_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1479,6 +1574,46 @@ export interface paths {
         };
         /** Block */
         get: operations["block_api_world_block_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/world/dims": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Dims
+         * @description Dimensions the world model has cells in (live simulated swarms use `taas:sim_<n>`).
+         */
+        get: operations["dims_api_world_dims_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/world/find": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Find Block
+         * @description Known cells holding a block (any state), in every stored section (or one dimension's).
+         */
+        get: operations["find_block_api_world_find_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -2183,6 +2318,19 @@ export interface components {
             /** Version */
             version: number;
         };
+        /** GraphVersion */
+        GraphVersion: {
+            /** Author */
+            author: string;
+            /** Patch */
+            patch: {
+                [key: string]: unknown;
+            };
+            /** T */
+            t: number;
+            /** Version */
+            version: number;
+        };
         /**
          * GraphView
          * @description A task graph with its tasks (the stored graph document leaves them out).
@@ -2496,6 +2644,17 @@ export interface components {
             model: string;
             /** Tools */
             tools: string[];
+        };
+        /** Located */
+        Located: {
+            /** Dim */
+            dim: string;
+            /** X */
+            x: number;
+            /** Y */
+            y: number;
+            /** Z */
+            z: number;
         };
         /**
          * LogEntry
@@ -3345,6 +3504,30 @@ export interface components {
             /** Type */
             type: string;
         };
+        /**
+         * RegistryDiff
+         * @description What turtles saw in the running game against what the content snapshot declares.
+         */
+        RegistryDiff: {
+            /** Declared */
+            declared?: {
+                [key: string]: number;
+            };
+            /** Observed */
+            observed?: {
+                [key: string]: number;
+            };
+            /** Snapshot Id */
+            snapshot_id: string | null;
+            /** Unknown Mods */
+            unknown_mods?: string[];
+            /** Unknown To Content */
+            unknown_to_content?: {
+                [key: string]: string[];
+            };
+            /** Unseen Mods */
+            unseen_mods?: string[];
+        };
         /** RegistryEntry */
         RegistryEntry: {
             /**
@@ -3421,6 +3604,11 @@ export interface components {
             op: "remove_task";
             /** Task Id */
             task_id: string;
+        };
+        /** RenderIn */
+        RenderIn: {
+            /** Blocks */
+            blocks: string[];
         };
         /** ReportEntry */
         ReportEntry: {
@@ -4014,6 +4202,22 @@ export interface components {
             need: number;
             /** Tag */
             tag?: string | null;
+        };
+        /** TaskProgressed */
+        TaskProgressed: {
+            /** Graph Id */
+            graph_id: string;
+            /**
+             * Note
+             * @default null
+             */
+            note: string | null;
+            /** Progress */
+            progress: number;
+            /** Task Id */
+            task_id: string;
+            /** Turtle Id */
+            turtle_id: number | null;
         };
         /**
          * TaskSpec
@@ -5021,6 +5225,93 @@ export interface operations {
             };
         };
     };
+    atlas_api_content_atlas_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    atlas_page_api_content_atlas__page__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                page: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     get_block_api_content_blocks__block_id__get: {
         parameters: {
             query?: never;
@@ -5416,6 +5707,63 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Recipe"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    render_api_content_render_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RenderIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: {
+                            [key: string]: {
+                                [key: string]: unknown;
+                            };
+                        };
+                    };
                 };
             };
             /** @description Bad Request */
@@ -6221,6 +6569,55 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["GraphUpdated"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    graph_versions_api_graphs__graph_id__versions_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                graph_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GraphVersion"][];
                 };
             };
             /** @description Bad Request */
@@ -7361,6 +7758,44 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    registry_diff_api_registry_diff_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RegistryDiff"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
         };
@@ -9199,6 +9634,95 @@ export interface operations {
             };
         };
     };
+    dims_api_world_dims_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": string[];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    find_block_api_world_find_get: {
+        parameters: {
+            query: {
+                block: string;
+                dim?: string | null;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Located"][];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     sections_api_world_sections_get: {
         parameters: {
             query: {
@@ -9366,7 +9890,7 @@ export type TopicPayloads = {
   "sim.run": components["schemas"]["SimRunUpdated"];
   "stock.changed": components["schemas"]["StockChanged"];
   "swarm.updated": components["schemas"]["SwarmUpdated"];
-  "task.progress": components["schemas"]["TaskProgress"];
+  "task.progress": components["schemas"]["TaskProgressed"];
   "task.updated": components["schemas"]["TaskUpdated"];
   "turtle.command": components["schemas"]["TurtleCommand"];
   "turtle.connected": components["schemas"]["TurtleConnected"];

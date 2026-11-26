@@ -296,14 +296,28 @@ class SnapshotStore:
         return {r[0] for r in self._all("SELECT id FROM items")}
 
     def search_items(self, query: str, limit: int = 50, mod: str | None = None) -> list[ItemInfo]:
-        q = f"%{query.strip()}%"
+        """Name or id contains the words; `@mod` keeps one mod's items, `#tag` (or `#ns:tag`) one tag's members."""
+        words: list[str] = []
+        tags: list[str] = []
+        for w in query.split():
+            if w.startswith("@") and len(w) > 1:
+                mod = w[1:]
+            elif w.startswith("#") and len(w) > 1:
+                tags.append(w[1:] if ":" in w else f"minecraft:{w[1:]}")
+            else:
+                words.append(w)
+        text = " ".join(words)
+        q = f"%{text}%"
         args: list[Any] = [q, q]
         sql = "SELECT doc FROM items WHERE (name LIKE ? COLLATE NOCASE OR id LIKE ?)"
         if mod:
-            sql += " AND mod = ?"
-            args.append(mod)
+            sql += " AND (mod = ? OR id LIKE ?)"
+            args += [mod, f"{mod}:%"]
+        for tag in tags:
+            sql += " AND id IN (SELECT member FROM tag_members WHERE registry = 'item' AND tag = ?)"
+            args.append(tag)
         sql += " ORDER BY CASE WHEN name LIKE ? COLLATE NOCASE THEN 0 ELSE 1 END, length(name), id LIMIT ?"
-        args += [f"{query.strip()}%", limit]
+        args += [f"{text}%", limit]
         return [ItemInfo.model_validate_json(r[0]) for r in self._all(sql, args)]
 
     def block(self, block_id: str) -> BlockInfo | None:

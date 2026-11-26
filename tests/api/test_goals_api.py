@@ -34,6 +34,10 @@ async def test_goal_lifecycle_runs_to_done(api: Api) -> None:
     r = await c.patch(f"/api/graphs/{graph['id']}", json=patch)
     assert r.status_code == 409  # stale base_version
     assert (await c.get(f"/api/tasks/{task_id}")).json()["title"] == "dig it"
+    versions = (await c.get(f"/api/graphs/{graph['id']}/versions")).json()
+    assert [v["version"] for v in versions] == [graph["version"], graph["version"] + 1]
+    assert versions[-1]["patch"]["ops"][0]["title"] == "dig it" and versions[-1]["author"] == "operator"
+    assert (await c.get("/api/graphs/nope/versions")).status_code == 404
 
     assert (await c.post(f"/api/goals/{goal['id']}/commit")).json()["status"] in ("planned", "running")
     await api.sc.run_until(lambda: api.services.tasks.goal(goal["id"]).status == "done", timeout_s=3600, poll_s=5)

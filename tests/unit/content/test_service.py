@@ -106,6 +106,10 @@ async def test_import_activate_and_query(vclock: VirtualClock, tmp_path: Path, d
 
     assert [i.id for i in await svc.search("stone")][:1] == ["minecraft:stone"]
     assert [i.id for i in await svc.search("dust", mod="fakemod")] == ["fakemod:coal_dust", "fakemod:iron_dust"]
+    assert [i.id for i in await svc.search("dust @fakemod")] == ["fakemod:coal_dust", "fakemod:iron_dust"]
+    assert [i.id for i in await svc.search("@fakemod iron")] == ["fakemod:iron_dust"]
+    assert "minecraft:coal" in [i.id for i in await svc.search("#coals")]
+    assert "minecraft:stone" not in [i.id for i in await svc.search("#minecraft:coals")]
     assert (await svc.item("minecraft:torch")).name == "Torch"
     with pytest.raises(NotFound):
         await svc.item("minecraft:nope")

@@ -128,7 +128,7 @@ class TaskUpdated(TaasModel):
     previous_status: TaskStatus | None = None
 
 
-class TaskProgress(TaasModel):
+class TaskProgressed(TaasModel):
     task_id: str
     graph_id: str
     turtle_id: int | None
@@ -154,7 +154,7 @@ class GoalUpdated(TaasModel):
 
 TASK_TOPICS = {
     "task.updated": TaskUpdated,
-    "task.progress": TaskProgress,
+    "task.progress": TaskProgressed,
     "graph.updated": GraphUpdated,
     "goal.updated": GoalUpdated,
 }

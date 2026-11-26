@@ -96,6 +96,26 @@ async def block(svc: Svc, x: int, y: int, z: int, dim: str = OVERWORLD) -> CellO
     )
 
 
+class Located(TaasModel):
+    dim: str
+    x: int
+    y: int
+    z: int
+
+
+@router.get("/world/find", response_model=list[Located])
+async def find_block(svc: Svc, block: str, dim: str | None = None, limit: int = 100) -> list[Located]:
+    """Known cells holding a block (any state), in every stored section (or one dimension's)."""
+    found = await svc.world.locate(block, dim=dim, limit=max(1, min(limit, 1000)))
+    return [Located(dim=p.dim, x=p.x, y=p.y, z=p.z) for p in found]
+
+
+@router.get("/world/dims", response_model=list[str])
+async def dims(svc: Svc) -> list[str]:
+    """Dimensions the world model has cells in (live simulated swarms use `taas:sim_<n>`)."""
+    return svc.world.dims()
+
+
 @router.get("/world/stats", response_model=dict[str, Any])
 async def world_stats(svc: Svc) -> dict[str, Any]:
     return svc.world.stats()
@@ -119,6 +139,42 @@ async def registry(
     svc: Svc, kind: Literal["block", "item"] | None = None, category: str | None = None
 ) -> list[RegistryEntry]:
     return svc.registry.all(kind, category)
+
+
+class RegistryDiff(TaasModel):
+    """What turtles saw in the running game against what the content snapshot declares."""
+
+    snapshot_id: str | None
+    declared: dict[str, int] = Field(default_factory=dict)
+    """Blocks and items in the content snapshot."""
+    observed: dict[str, int] = Field(default_factory=dict)
+    unknown_to_content: dict[str, list[str]] = Field(default_factory=dict)
+    """Observed names the snapshot doesn't have (a mod added or updated since the import)."""
+    unknown_mods: list[str] = Field(default_factory=list)
+    """Namespaces seen in the game that no mod in the snapshot provides."""
+    unseen_mods: list[str] = Field(default_factory=list)
+    """Mods in the snapshot that nothing observed comes from yet."""
+
+
+@router.get("/registry/diff", response_model=RegistryDiff)
+async def registry_diff(svc: Svc) -> RegistryDiff:
+    blocks = [e.name for e in svc.registry.all("block", None)]
+    items = [e.name for e in svc.registry.all("item", None)]
+    out = RegistryDiff(snapshot_id=svc.content.active_id, observed={"block": len(blocks), "item": len(items)})
+    mods = svc.content.mod_ids()
+    if out.snapshot_id is None or mods is None:
+        return out
+    block_ids = {b.id for b in await svc.content.blocks()}
+    item_ids = await svc.content.item_ids()
+    out.declared = {"block": len(block_ids), "item": len(item_ids)}
+    out.unknown_to_content = {
+        "block": sorted(n for n in blocks if n not in block_ids),
+        "item": sorted(n for n in items if n not in item_ids),
+    }
+    seen = {n.split(":", 1)[0] for n in blocks + items if ":" in n}
+    out.unknown_mods = sorted(seen - mods)
+    out.unseen_mods = sorted(mods - seen)
+    return out
 
 
 @router.patch("/registry/{kind}/{name:path}", response_model=RegistryEntry)
