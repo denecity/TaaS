@@ -393,7 +393,10 @@ Turtles never talk to each other. Every piece of coordination goes through the s
   - known air: 1
   - unknown: 2
   - diggable block: 1 + dig cost
-  - `protected` or `dangerous` profile categories, and cells reserved by others: impassable
+  - `protected`, `dangerous` or `container` profile categories, and cells others hold (`occupy`, `dig`, `work_area`): impassable
+  - cells other turtles only pass through (`path`): +4, so paths avoid them when there is an alternative
+  - a turn: +0.5, so paths prefer straight lines
+- If no path exists only because other turtles stand in the way, the walker plans through them at a high cost and waits for them at the conflict (a wait that may become a deadlock, broken as in 9.3).
 - **Dig policy per call:** `never`, `if_needed`, `always`.
 - Paths are re-planned whenever a move fails or the world model changes along the path.
 
