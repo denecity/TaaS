@@ -19,3 +19,5 @@ Work that is deliberately out of scope for the one-shot (IMPLEMENTATION_PLAN sec
 | BACKLOG-13 | Block-entity data in blueprints (chest contents, sign text) | `Blueprint.block_entities` is kept on import |
 | BACKLOG-14 | Waterlogged and multi-block-part placement (doors, beds, tall plants) | Placeability `impossible` today |
 | BACKLOG-15 | Session recording and replay for regression tests against real turtle logs | `command_log` table |
+| BACKLOG-16 | Custom ingredient types (`apotheosis:gem`, `l2core:potion`, ...): today a recipe using one is reported as `recipe_error` and skipped (43 of 34,650 in Craftoria) | An ingredient-type hook next to `register_recipe_adapter` |
+| BACKLOG-17 | Recipe adapters for the most common modded types in the reference pack (`farmersdelight:cutting`, `create:*`, `mekanism:*`, `modern_industrialization:*`); the generic fallback reads them as `heuristic` today | `register_recipe_adapter` (BACKLOG-8 for the machines) |

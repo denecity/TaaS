@@ -1,0 +1,5 @@
+id = "minecraft"
+name = "Minecraft"
+version = "2.0.0"
+api = 1
+description = "Vanilla recipe adapters (crafting, cooking, stonecutting, smithing), machine and process types."

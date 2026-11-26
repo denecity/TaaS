@@ -17,13 +17,15 @@ from fastapi import FastAPI
 
 import taas
 from taas import api
+from taas.content import ContentService
 from taas.coord import ReservationTable
-from taas.core import Bus, Clock, Config, RealClock, load_config, setup_logging, teardown_logging
+from taas.core import Bus, Clock, Config, Envelope, RealClock, load_config, setup_logging, teardown_logging
 from taas.db import Database, Repositories, migrate
 from taas.drivers import Driver, RealDriver
 from taas.fleet import CapabilityProbe, FleetService, HealthThresholds, TurtleUpdate
 from taas.gateway import GatewayService
 from taas.plugins import PluginLoader
+from taas.progression import ProgressionService
 from taas.skills import CORE_SKILLS, SkillRegistry
 from taas.swarms import SwarmService
 from taas.tasks import CORE_EXPANDERS, Executor, ExpanderRegistry, SchedulerService, TaskService
@@ -88,6 +90,8 @@ class Services:
     db: Database
     repos: Repositories
     plugins: PluginLoader
+    content: ContentService
+    progression: ProgressionService
     gateway: GatewayService
     fleet: FleetService
     profiles: ProfileService
@@ -115,6 +119,8 @@ class Services:
         return self.executor.drivers(turtle_id)
 
     async def start(self) -> None:
+        await self.content.start()
+        self.plugins.activate(self.content.mod_ids())
         await self.registry.start()
         await self.world.start()
         await self.gateway.start()
@@ -133,6 +139,7 @@ class Services:
         await self.gateway.stop()
         await self.world.stop()
         await self.registry.stop()
+        await self.content.stop()
         await self.db.close()
         teardown_logging(self.log_handlers)
 
@@ -170,6 +177,14 @@ async def build_services(config: Config, clock: Clock, *, configure_logging: boo
         services=facades,
     )
     plugins.activate(None)
+    content = ContentService(clock, bus, repos, config)
+    progression = ProgressionService(clock, bus, repos, content)
+    facades.extra["content"] = content
+
+    def on_snapshot_changed(_env: Envelope) -> None:
+        plugins.activate(content.mod_ids())
+
+    bus.subscribe_callback("content.snapshot_changed", on_snapshot_changed)
 
     def probes() -> list[CapabilityProbe]:
         return [cast(CapabilityProbe, p) for p in plugins.registries.capability_probes.values() if callable(p)]
@@ -235,6 +250,8 @@ async def build_services(config: Config, clock: Clock, *, configure_logging: boo
         db=db,
         repos=repos,
         plugins=plugins,
+        content=content,
+        progression=progression,
         gateway=gateway,
         fleet=fleet,
         profiles=profiles,

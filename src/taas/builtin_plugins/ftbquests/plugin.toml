@@ -1,0 +1,7 @@
+id = "ftbquests"
+name = "FTB Quests"
+version = "2.0.0"
+api = 1
+after = ["minecraft"]
+requires_mods = ["ftbquests"]
+description = "Reads the FTB Quests quest book (config/ftbquests/quests) as progression nodes."

@@ -291,7 +291,7 @@ Plugins can **read** core services through `ctx.services` (read-only facades: co
 3. **Resource packs** listed as enabled in `<client_path>/options.txt` (assets only).
 4. **Data packs** (data only), from every place packs load them from:
    - `<client_path>/datapacks/`
-   - global data-pack loaders: `config/openloader/data/`, `config/paxi/datapacks/`, `moonlight-global-datapacks/`
+   - global data-pack loaders: `config/openloader/packs/` (data and assets) and the older `config/openloader/data/`, `config/paxi/datapacks/`, `moonlight-global-datapacks/`
    - **KubeJS virtual packs:** `kubejs/data/` (data) and `kubejs/assets/` (assets, ranked like a resource pack above the mods)
    - Each loader is a small `ContentSource` class, so new loaders are one file.
 5. **Runtime export** (`export_path`, section 5.4). Where it is present, it replaces recipes, tags, item and block lists, and block states with what the running game actually loaded, including KubeJS and CraftTweaker changes.
@@ -325,7 +325,7 @@ Each reader is a pure function from a file source to typed records, with no I/O 
 
 ### 5.3 Snapshots
 - One import produces one **content snapshot**: a separate SQLite file `data/content/<snap_id>.sqlite` plus an asset folder `data/content/<snap_id>/assets/`.
-- **Snapshot id:** a hash over the mod jar names, sizes and SHA-1s, the export manifest, the resource-pack list and the Minecraft version. Importing the same client twice reuses the snapshot.
+- **Snapshot id:** a hash over the mod jar names, sizes and SHA-1s, the data-pack and KubeJS files, the export manifest and file sizes, the resource-pack list, the Minecraft version, the language, the importer version and the installed plugins (id and version). Importing the same client twice reuses the snapshot.
 - The main DB stores `active_snapshot_id`. Switching snapshots is atomic: publish `content.snapshot_changed`, and the plugin loader re-activates (4.2).
 - **Tables:**
   - `mods`, `items`, `blocks`, `block_states`, `tags`, `tag_members`
@@ -335,11 +335,13 @@ Each reader is a pure function from a file source to typed records, with no I/O 
   - `import_report` (warnings: unknown recipe types, unparseable files, missing textures)
 - **Import pipeline:**
   - Runs in a worker process and reports progress over `content.import_progress`.
-  - It is idempotent and resumable at file granularity. A snapshot is only marked complete when every stage has finished.
+  - It is idempotent and resumable. Stages (`mods`, `lang`, `tags`, `recipes`, `items`, `loot`, `models`, `atlas`, `icons`, `progression`, `finish`) each commit in one transaction together with their report entries; a re-run skips finished stages, and icons already on disk are kept. A snapshot is only marked complete when every stage has finished.
+  - The worker re-creates the plugin loader itself (adapters are functions and can't cross the process boundary). Plugins can add data through `register_content_reader` (`reader(vfs, issues) -> ExtraContent`).
 
 ### 5.4 Runtime export (needed for scripted packs)
 - **Format `taas-export` v1**, written by an exporter running inside the game:
   - `manifest.json`: `{format: "taas-export", version: 1, minecraft, loader, loader_version, exported_at, mods: [{id, version}]}`
+  - Every list file may be JSON lines (`items.jsonl`) or one JSON document (`items.json`: an array, or `{"values": [...]}`), because KubeJS can only write whole JSON documents.
   - `items.jsonl`: one item per line, `{id, max_stack, tags?, components?}`
   - `blocks.jsonl`: `{id, item?, states: {prop: [values]}, default_state, tags?}`
   - `tags.json`: `{registry: {tag: [ids]}}`, fully resolved
@@ -349,7 +351,8 @@ Each reader is a pure function from a file source to typed records, with no I/O 
   - Runs in singleplayer too, so you can produce the export from your own client: start a world once, then copy or point `export_path` at the folder.
   - Marked **experimental** until verified in game (`IN_GAME_CHECKLIST` C1). Exact KubeJS method names are checked against the pack's KubeJS version.
 - **Exporter v2** (backlog): a small NeoForge/Fabric companion mod for packs without KubeJS. It uses the same format, so the importer doesn't change.
-- **Missing or stale export:** without an export, the import reports "recipes may differ from the running game". An export with a different mod list than the jars is flagged as stale in the import report and in the UI.
+- **Missing or stale export:** without an export, the import reports "recipes may differ from the running game". An export with a different mod list than the jars is flagged as stale in the import report and in the UI (loader-provided ids such as `minecraft` and `neoforge` are ignored).
+- Where an export is present, its recipes, item list, block list and the tag registries it contains replace the jar data; block states and models still come from the jars.
 
 ### 5.5 Recipe model and adapters
 
@@ -392,10 +395,11 @@ class Recipe(BaseModel):
   - `tasks`: a list of `ItemTask(item|tag, count, consume)`, `AdvancementTask`, `CustomTask(raw)`
 - **Readers:**
   - Vanilla and modded advancements (5.2).
-  - **FTB Quests** from `<client_path>/config/ftbquests/quests/` (`data.snbt`, `chapter_groups.snbt`, `chapters/*.snbt`, `reward_tables/`), with our tolerant SNBT parser (`content/snbt.py`). It accepts FTB's comma-less, newline-separated style, typed arrays and numeric suffixes. Titles and descriptions may live in separate language files (`quests/lang/<lang>.snbt` or `quests/lang/<lang>/`, used by packs with a lang-splitter mod), so the reader resolves translation keys from there first.
+  - **FTB Quests** (`progression/ftbquests.py`, registered by the built-in `ftbquests` plugin, which needs the `ftbquests` mod) from `<client_path>/config/ftbquests/quests/` (`data.snbt`, `chapter_groups.snbt`, `chapters/*.snbt`, `reward_tables/`), with our tolerant SNBT parser (`content/snbt.py`). It accepts FTB's comma-less, newline-separated style, typed arrays and numeric suffixes. Titles and descriptions may live in separate language files (`quests/lang/<lang>.snbt` or `quests/lang/<lang>/`, used by packs with a lang-splitter mod), so the reader resolves translation keys from there first.
   - Further formats through `register_progression_source`.
 - **Status is per swarm.** Done or not done is set manually in the UI, or inferred for item tasks from stock: storage contents (5.8) plus turtle inventories. Quest data itself is read-only.
-- **"Pursue node":** creates an `obtain_items` goal for the node's item tasks. This is the bridge from progression to automation.
+- A node's state per swarm is `done` (set manually, or inferred when every task is an item task covered by stock), `available` (all dependencies done) or `locked`. Stock comes from a provider hook that `StockService` fills in P9.
+- **"Pursue node":** creates an `obtain_items` goal for the node's item tasks. This is the bridge from progression to automation. It lands in P9 together with the `obtain_items` expander.
 
 ### 5.7 Assets, icons, rendering descriptors
 - **Texture atlas** per snapshot: every block and item texture that is used, packed into ≤ 4096² PNG pages, with a JSON map `texture → (page, uv)`. Animated textures use their first frame.

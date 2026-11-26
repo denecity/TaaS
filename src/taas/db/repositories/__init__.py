@@ -256,6 +256,9 @@ class ProgressionStatusRepo:
             (swarm_id, node_id, status, t),
         )
 
+    async def clear(self, swarm_id: str, node_id: str) -> None:
+        await self.db.execute("DELETE FROM progression_status WHERE swarm_id = ? AND node_id = ?", (swarm_id, node_id))
+
     async def for_swarm(self, swarm_id: str) -> dict[str, str]:
         rows = await self.db.fetch_all("SELECT node_id, status FROM progression_status WHERE swarm_id = ?", (swarm_id,))
         return {r["node_id"]: r["status"] for r in rows}
