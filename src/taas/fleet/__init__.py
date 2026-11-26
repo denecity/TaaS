@@ -18,6 +18,7 @@ from taas.fleet.service import (
     CapabilityProbe,
     FleetService,
     TurtleHealth,
+    TurtleRemoved,
     TurtleUpdate,
 )
 
@@ -35,6 +36,7 @@ __all__ = [
     "Side",
     "TurtleHealth",
     "TurtleRecord",
+    "TurtleRemoved",
     "TurtleStatus",
     "TurtleUpdate",
     "parse_inventory",

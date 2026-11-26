@@ -5,7 +5,9 @@ from __future__ import annotations
 import re
 import secrets
 
-PREFIXES = frozenset({"goal", "graph", "task", "swarm", "bp", "mach", "run", "req", "snap", "ct", "obs", "chat"})
+PREFIXES = frozenset(
+    {"goal", "graph", "task", "swarm", "bp", "mach", "run", "req", "snap", "ct", "obs", "chat", "plan", "prop"}
+)
 
 _ID_RE = re.compile(r"^([a-z]+)_([0-9a-f]{16})$")
 

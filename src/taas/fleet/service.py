@@ -16,7 +16,7 @@ from typing import Any
 
 from pydantic import BaseModel
 
-from taas.core import Bus, Clock, Envelope, NotFound, TaasModel, TurtleOffline
+from taas.core import Bus, Clock, Conflict, Envelope, NotFound, TaasModel, TurtleOffline
 from taas.db import Repositories
 from taas.fleet.models import (
     SLOTS,
@@ -97,9 +97,14 @@ class TurtleHealth(TaasModel):
     health: list[HealthFlag]
 
 
+class TurtleRemoved(TaasModel):
+    turtle_id: int
+
+
 FLEET_TOPICS: dict[str, type[BaseModel]] = {
     "turtle.updated": TurtleRecord,
     "turtle.health": TurtleHealth,
+    "turtle.removed": TurtleRemoved,
 }
 
 
@@ -197,6 +202,17 @@ class FleetService:
             self._dirty |= dirty
             log.exception("saving turtle records failed")
 
+    async def forget(self, turtle_id: int) -> None:
+        """Removes an offline turtle's record (a retired turtle, or a stopped simulated one)."""
+        self.get(turtle_id)
+        if self.gateway is not None and turtle_id in self.gateway.online_ids():
+            raise Conflict(f"turtle {turtle_id} is connected", details={"turtle_id": turtle_id})
+        del self.records[turtle_id]
+        self._dirty.discard(turtle_id)
+        if self.repos is not None:
+            await self.repos.turtles.delete(turtle_id)
+        self.bus.publish("turtle.removed", TurtleRemoved(turtle_id=turtle_id))
+
     # -- queries
 
     def get(self, turtle_id: int) -> TurtleRecord:
@@ -275,11 +291,19 @@ class FleetService:
         return rec
 
     def set_online(
-        self, turtle_id: int, online: bool, *, pose: Pose | None = None, label: str | None = None
+        self,
+        turtle_id: int,
+        online: bool,
+        *,
+        pose: Pose | None = None,
+        label: str | None = None,
+        dim: str | None = None,
     ) -> TurtleRecord:
         """Marks a turtle online or offline without a gateway connection (simulated turtles)."""
         rec = self.ensure(turtle_id)
         rec.online = online
+        if dim is not None:
+            rec.dim = dim
         if pose is not None:
             rec.pose = pose
         if label is not None:

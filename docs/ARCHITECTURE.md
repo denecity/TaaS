@@ -504,7 +504,9 @@ A `placed` cell whose block name isn't known yet is stored under the item that p
   - `world.delta`
   - `reservation.*`
   - `log`
-- The websocket hub forwards selected topics to subscribed frontends. Persistence subscribes to state changes.
+  - `settings.updated`, `llm.message` (each chat, planner, repair and drive message as it happens), `llm.proposal`, `sim.run`, `sim.live`, `turtle.removed`
+- The websocket hub (`WS /ws`) forwards the topics a client subscribes to (glob patterns), and the world deltas of the one region it subscribes to. A client that falls 1000 messages behind is closed with code 1013 instead of slowing publishers. Persistence subscribes to state changes.
+- `GET /api/topics` lists every topic and its payload model. The payload schemas are in the OpenAPI document (`x-topics` maps topic to schema), so the frontend types for events are generated like the REST ones.
 
 ### 13.2 SQLite schema (outline)
 - **State tables:** `turtles`, `swarms`, `goals`, `graphs`, `tasks` (graph and tasks as JSON with indexed columns for status, swarm and turtle), `world_sections`, `registry`, `blueprints`, `containers`.
@@ -514,18 +516,24 @@ A `placed` cell whose block name isn't known yet is stored under the item that p
 
 ### 13.3 REST and websocket API (outline)
 
+All REST routes are under `/api`.
+
 | Area | Endpoints |
 |---|---|
-| Turtles | `GET /turtles`, `GET /turtles/{id}`, `POST /turtles/{id}/pose`, `POST /turtles/{id}/swarm`, `POST /turtles/{id}/exec` (operator console) |
-| Swarms | CRUD `/swarms` |
-| Goals and graphs | `POST /goals` (creates a draft graph), `POST /goals/{id}/commit`, `POST /goals/{id}/pause`, `POST /goals/{id}/resume`, `POST /goals/{id}/cancel`, `GET /graphs/{id}`, `PATCH /graphs/{id}` (JSON-patch style edits, which bump the version) |
-| Tasks | `POST /tasks/{id}/retry`, `POST /tasks/{id}/cancel`, `POST /tasks/{id}/assign` |
-| Skills | `GET /skills` (names, descriptions, JSON schemas) |
-| World | `GET /world/sections?bbox=…`, `GET /world/block?pos=…` |
-| Registry | `GET /registry`, `PATCH /registry/{name}` |
-| Blueprints | `POST /blueprints` (upload), `GET /blueprints/{id}`, `POST /blueprints/{id}/preview` (transform + placeability + BOM), `POST /blueprints/{id}/place` (creates a build goal) |
-| Simulation | `POST /sim/runs` (run a goal against a copy of the world model), `GET /sim/runs/{id}` |
-| Live updates | `WS /ws`, subscribing to topics and world regions |
+| Turtles | `GET /turtles`, `GET`/`DELETE /turtles/{id}` (forget an offline turtle), `POST /turtles/{id}/pose`, `/swarm`, `/exec` (operator console), `/abort`, `/refresh` |
+| Swarms and containers | CRUD `/swarms`, `GET /swarms/{id}/stock`, CRUD `/containers` (with their known items) |
+| Goals and graphs | `GET`/`POST /goals` (creates a draft graph), `GET`/`DELETE /goals/{id}`, `POST /goals/{id}/commit`, `/pause`, `/resume`, `/cancel`, `GET /graphs/{id}` (with its tasks), `PATCH /graphs/{id}` (structural edits against `base_version`, which bump the version) |
+| Tasks | `GET /tasks/{id}`, `GET /tasks/{id}/log`, `POST /tasks/{id}/retry`, `/cancel`, `/pause`, `/resume`, `/assign` |
+| Skills and goal kinds | `GET /skills`, `GET /goal-kinds` (names, descriptions, JSON schemas) |
+| World | `GET /world/sections?x1=...&z2=...` (base64 section arrays), `GET /world/block?x=&y=&z=`, `GET /world/stats`, `GET /reservations` |
+| Registry and profiles | `GET /registry`, `PATCH /registry/{kind}/{name}` (category override), `PUT /registry/placements`, `GET /profiles`, `POST /profiles/active`, `POST /profiles/reload` |
+| Content | `GET /content`, snapshots (list, activate, delete), `POST /content/import`, `GET /content/report`, `/mods`, items (search, detail, icon), uses, blocks, recipes, recipe types, tags |
+| Progression and production | `GET /progression/nodes`, `GET`/`PUT /swarms/{id}/progression`, `GET /machine-types`, `GET /process-types`, CRUD `/machines`, `POST /plan` |
+| Blueprints | `GET`/`POST /blueprints` (upload), `GET`/`DELETE /blueprints/{id}`, `GET /blueprints/{id}/blocks`, `PUT /blueprints/{id}/mapping`, `POST /blueprints/{id}/preview` (transform + placeability + BOM), `POST /blueprints/{id}/place` (creates a build goal) |
+| Simulation | `GET /sim/worlds`, `GET`/`POST /sim/runs` (dry-run a goal against a copy of the world model), `GET /sim/runs/{id}`, `GET`/`POST /sim/live`, `DELETE /sim/live/{swarm}` (simulated swarms inside the server) |
+| LLM | `GET /llm/status`, `POST /llm/chat`, `POST /llm/plan`, `POST /llm/repair/{task}`, `GET /llm/proposals`, `POST /llm/proposals/{id}/apply`, `/reject` |
+| System | `GET`/`PATCH /settings` (the API key is never returned), `GET /plugins`, `GET /topics`, `GET /health` |
+| Outside `/api` | `WS /ws` (UI hub), `WS /ws/turtle` (firmware), `/mcp` (MCP, streamable HTTP), `GET /firmware/install.lua` (with this server's address filled in), `GET /firmware/kinsky_turtle.lua`, and the built frontend for every other path |
 
 The API is the single contract. The frontend, the MCP server and the built-in LLM chat all use it, and none of them has private backdoors.
 
@@ -587,6 +595,8 @@ Upload → pick an anchor in the 3D view → rotate and move the ghost → see t
 ### 15.2 Uses
 - **Scenario tests (pytest):** world + swarm + goal → run until done or until a timeout in virtual time → assert on the world and the turtles (region empty, blueprint matches, nobody stuck, fuel within budget).
 - **Dry runs from the UI:** run a draft graph against a copy of the current world model before committing. Report time, fuel, conflicts and failures.
+  - A dry run builds a separate set of services (temporary database, the active content snapshot, its own `VirtualClock`) in a worker thread. The region around the goal's tasks, turtles and containers is copied from the world model; cells nobody has seen come from a generator (`sim.default_world`). Swarm, containers (with their known items), machines and turtles are recreated, and the goal's remaining tasks run as a `custom` goal. Nothing in the real server changes.
+- **Live simulated swarms:** `POST /api/sim/live` adds a simulated swarm to the running server (a generated world, a storage chest, turtles with ids from 10000), for demos and the frontend smoke test. Each one lives in its own dimension (`taas:sim_<n>`), so what its turtles see never mixes with the real world model.
 - **Regression:** record real sessions (commands + results), and replay the observations to check world-model and registry logic.
 
 ### 15.3 Other tests
@@ -597,20 +607,21 @@ Upload → pick an anchor in the 3D view → rotate and move the ghost → see t
 ## 16. LLM, MCP and later integrations
 
 ### 16.1 MCP server
-- Exposed by the backend (`/mcp`, streamable HTTP).
-- Tools map one-to-one to API operations:
+- Exposed by the backend (`/mcp`, streamable HTTP). There is no authentication (TaaS has none), so there is no DNS-rebinding host check either: the server is reached by LAN addresses and tunnels.
+- The tools are defined once (`llm/tools.py`) and shared with the OpenRouter chat. They call the same services as the API routes. Tools map to API operations:
   - list turtles and swarms
   - get the world region summary
   - list skills (with schemas)
   - create a goal, get a graph, patch a graph, commit, pause, cancel
   - retry a task, simulate a graph, set a pose
   - exec (raw Lua, marked dangerous)
+  - production plans, item search, blueprint listing and preview, goal kinds
 
 ### 16.2 Built-in LLM (OpenRouter)
-The OpenRouter API key and model are configured in the settings. Three roles:
+The OpenRouter API key and model are configured in the settings (`PATCH /api/settings`, overriding `taas.toml`). The chat (`POST /api/llm/chat`) gets every tool; the planner and repair roles get no tool that commits, pauses or runs Lua. Every message is published on `llm.message` as it happens. Three roles:
 1. **Planner:** natural language → a goal or task graph draft, using the skill schemas. The output is always a **draft** that the operator commits.
-2. **Repair:** triggered when a task becomes `blocked`, or when a task fails its last attempt (manually or automatically, per swarm policy). Input: the task, the error, the turtle state and a world summary around the task. Output: a graph patch (proposed, or applied automatically if the swarm allows it).
-3. **Direct control (fallback):** a `llm_drive` skill that lets the model issue `TurtleAPI` calls one step at a time. It has a step budget and a time budget, and must be enabled per swarm. It is meant for odd situations, not normal operation.
+2. **Repair:** triggered when a task becomes `blocked`, or when a task fails its last attempt: automatically when the `auto_repair` setting is on, or by the operator (`POST /api/llm/repair/{task}`). Input: the task, the error, the turtle state and a world summary around the task. Output: a proposal (a graph patch and a reason, published on `llm.proposal`) that the operator applies or rejects. It is applied right away for swarms whose policy says so (`llm_repair_apply`); applying also retries the task. Proposals are kept in memory until restart.
+3. **Direct control (fallback):** a `llm_drive` skill that lets the model issue turtle commands one step at a time (move, turn, inspect, dig, place, suck, drop, select, inventory, refuel, done, give up). It has a step budget and a time budget, and must be enabled per swarm (policy `llm_drive`). Moves go through the path walker (reserved, never digging), digs through the same check every skill uses (never protected, dangerous or container blocks). It is meant for odd situations, not normal operation, and can't run in dry runs.
 
 ### 16.3 Accounted for, not built in v2.0
 - **Base station:** a stationary computer running the same firmware, connected like a turtle, with `capabilities` from its attached peripherals. It hosts the Chat Box, Player Detector, and later an ME or RS Bridge, without using turtle upgrade slots.

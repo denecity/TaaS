@@ -24,3 +24,4 @@ Work that is deliberately out of scope for the one-shot (IMPLEMENTATION_PLAN sec
 | BACKLOG-18 | Smarter production scheduling: batching across goals, parallel process tasks on several machines, keeping a reserve of stock for running goals (stock is read at planning time today) | `PlanningService`, `tasks/production.py` |
 | BACKLOG-19 | Container-to-container transfers through wired modems (`pushItems` across a network) instead of carrying items | `skills/core/containers.py` |
 | BACKLOG-20 | Smarter building: support-aware ordering (torches and ladders after their wall, falling blocks after what holds them), top slabs inside a filled layer, fix-up tasks from `verify_build` differences | `skills/core/building.build_layer` (placement order), the `verify_build` result |
+| BACKLOG-21 | Keep LLM repair proposals and chat sessions across restarts (they live in memory today) | `llm/service.LlmService.proposals` |

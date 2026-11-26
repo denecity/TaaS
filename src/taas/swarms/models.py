@@ -85,6 +85,10 @@ class SwarmPolicies(TaasModel):
     stuck_s: int = 300
     dig_policy: Literal["never", "if_needed", "always"] = "if_needed"
     max_attempts: int = 3
+    llm_repair_apply: bool = False
+    """Apply the LLM's repair patches for this swarm's blocked tasks right away (otherwise they are proposals)."""
+    llm_drive: bool = False
+    """Allow the `llm_drive` skill (the LLM moves a turtle step by step) for this swarm."""
 
 
 class Swarm(Versioned):

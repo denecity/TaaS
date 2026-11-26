@@ -23,8 +23,18 @@ from taas.db.repositories import (
     TurtleRepo,
     WorldSectionRepo,
 )
+from taas.db.settings import (
+    SETTINGS_TOPICS,
+    LlmSettings,
+    LlmSettingsView,
+    SettingsPatch,
+    SettingsService,
+    SettingsUpdated,
+    SettingsView,
+)
 
 __all__ = [
+    "SETTINGS_TOPICS",
     "AppStateRepo",
     "BlueprintRepo",
     "CommandLogRepo",
@@ -35,12 +45,18 @@ __all__ = [
     "GoalRepo",
     "GraphRepo",
     "GraphVersionRepo",
+    "LlmSettings",
+    "LlmSettingsView",
     "MachineRepo",
     "Migration",
     "ObservedRegistryRepo",
     "ProgressionStatusRepo",
     "Repositories",
     "Row",
+    "SettingsPatch",
+    "SettingsService",
+    "SettingsUpdated",
+    "SettingsView",
     "SimRunRepo",
     "SwarmRepo",
     "TaskLogRepo",

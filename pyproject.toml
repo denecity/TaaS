@@ -109,6 +109,7 @@ unmatched_ignore_imports_alerting = "none"
 layers = [
     "taas.app | taas.builtin_plugins",
     "taas.llm | taas.api",
+    "taas.simulation",
     "taas.tasks",
     "taas.skills",
     "taas.drivers | taas.coord | taas.processes | taas.swarms | taas.blueprints",

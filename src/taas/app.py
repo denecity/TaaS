@@ -21,13 +21,15 @@ from taas.blueprints import BlueprintService
 from taas.content import ContentService
 from taas.coord import ReservationTable
 from taas.core import Bus, Clock, Config, Envelope, RealClock, load_config, setup_logging, teardown_logging
-from taas.db import Database, Repositories, migrate
+from taas.db import Database, Repositories, SettingsService, migrate
 from taas.drivers import Driver, RealDriver
 from taas.fleet import CapabilityProbe, FleetService, HealthThresholds, TurtleUpdate
 from taas.gateway import GatewayService
+from taas.llm import LlmService, build_llm_router, build_mcp, install_mcp, llm_drive
 from taas.plugins import PluginLoader
 from taas.processes import MachineService, PlanningService, ProcessRegistry, StockService
 from taas.progression import ProgressionService
+from taas.simulation import SimulationService
 from taas.skills import CORE_SKILLS, SkillRegistry
 from taas.swarms import SwarmService
 from taas.tasks import CORE_EXPANDERS, Executor, ExpanderRegistry, SchedulerService, TaskService
@@ -113,6 +115,9 @@ class Services:
     tasks: TaskService
     executor: Executor
     scheduler: SchedulerService
+    settings: SettingsService
+    simulations: SimulationService
+    llm: LlmService
     started_at_ms: int
     log_handlers: list[logging.Handler] = field(default_factory=list)
     sim_drivers: dict[int, Driver] = field(default_factory=dict)
@@ -126,6 +131,7 @@ class Services:
         return self.executor.drivers(turtle_id)
 
     async def start(self) -> None:
+        await self.settings.start()
         await self.content.start()
         self.plugins.activate(self.content.mod_ids())
         await self.registry.start()
@@ -138,9 +144,13 @@ class Services:
         await self.blueprints.start()
         await self.tasks.start()
         await self.scheduler.start()
+        await self.simulations.start()
+        await self.llm.start()
         log.info("TaaS %s started", taas.__version__)
 
     async def stop(self) -> None:
+        await self.llm.stop()
+        await self.simulations.stop()
         await self.scheduler.stop()
         await self.executor.stop()
         await self.tasks.stop()
@@ -153,6 +163,7 @@ class Services:
         await self.world.stop()
         await self.registry.stop()
         await self.content.stop()
+        await self.settings.stop()
         await self.db.close()
         teardown_logging(self.log_handlers)
 
@@ -183,6 +194,8 @@ async def build_services(config: Config, clock: Clock, *, configure_logging: boo
     repos = Repositories(db)
 
     facades = ReadOnlyFacades(config=config)
+    settings = SettingsService(config, repos, bus)
+    facades.extra["settings"] = settings
     plugins = PluginLoader(
         builtin_package="taas.builtin_plugins",
         paths=[config.resolve(p) for p in config.plugins.paths],
@@ -248,7 +261,7 @@ async def build_services(config: Config, clock: Clock, *, configure_logging: boo
         rules=lambda: plugins.registries.placement_rules.values(),  # noqa: PLW0108
     )
     facades.extra["blueprints"] = blueprints
-    skills = SkillRegistry(CORE_SKILLS, lambda: plugins.registries.skills.values())  # noqa: PLW0108
+    skills = SkillRegistry((*CORE_SKILLS, llm_drive), lambda: plugins.registries.skills.values())  # noqa: PLW0108
     expanders = ExpanderRegistry(CORE_EXPANDERS, lambda: plugins.registries.goal_expanders.values())  # noqa: PLW0108
     reservations = ReservationTable(clock, swarm_priority=swarms.priority)
     tasks = TaskService(clock, bus, repos, skills, expanders, swarms, fleet, world, services=facades)
@@ -274,7 +287,31 @@ async def build_services(config: Config, clock: Clock, *, configure_logging: boo
     )
     scheduler = SchedulerService(clock, bus, tasks, fleet, swarms, skills, executor)
 
-    return Services(
+    async def sim_factory(cfg: Config, clk: Clock) -> Any:
+        return await build_services(cfg, clk, configure_logging=False)
+
+    simulations = SimulationService(
+        config,
+        clock,
+        bus,
+        repos,
+        sim_factory,
+        tasks,
+        swarms,
+        fleet,
+        world,
+        content,
+        machines,
+        stock,
+        hooks=hooks,
+        sim_drivers=sim_drivers,
+        peripheral_types=lambda: dict(plugins.registries.peripheral_types.items()),
+        default_world=lambda: settings.sim_default_world,
+    )
+    llm = LlmService(clock, bus, settings)
+    facades.extra.update(simulations=simulations, llm=llm)
+
+    svc = Services(
         config=config,
         clock=clock,
         bus=bus,
@@ -302,10 +339,15 @@ async def build_services(config: Config, clock: Clock, *, configure_logging: boo
         tasks=tasks,
         executor=executor,
         scheduler=scheduler,
+        settings=settings,
+        simulations=simulations,
+        llm=llm,
         started_at_ms=clock.now_ms(),
         log_handlers=handlers,
         sim_drivers=sim_drivers,
     )
+    llm.bind(svc)
+    return svc
 
 
 def create_app(
@@ -324,7 +366,8 @@ def create_app(
         if manage_lifecycle:
             await svc.start()
         try:
-            yield
+            async with mcp.session_manager.run():
+                yield
         finally:
             if manage_lifecycle:
                 await svc.stop()
@@ -332,7 +375,11 @@ def create_app(
     app = FastAPI(title="TaaS", version=taas.__version__, lifespan=lifespan)
     if services is not None:
         app.state.services = services
-    api.install(app)
+    mcp = build_mcp(lambda: app.state.services)
+    api.install(app, extra=[build_llm_router()], frontend=False)
+    install_mcp(app, mcp)
+    api.install_frontend(app)
+    api.install_openapi(app)
     return app
 
 

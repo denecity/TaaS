@@ -9,6 +9,7 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import json
+import logging
 from collections.abc import AsyncGenerator, Iterable, Sequence
 from pathlib import Path
 from typing import Any
@@ -16,6 +17,8 @@ from typing import Any
 import aiosqlite
 
 from taas.core import Clock
+
+log = logging.getLogger("taas.db")
 
 Row = dict[str, Any]
 Params = Sequence[Any] | dict[str, Any]
@@ -118,14 +121,22 @@ class Database:
         """One write transaction (BEGIN IMMEDIATE ... COMMIT, rolled back on error)."""
         async with self._write_lock:
             tx = Tx(self.writer, self._clock)
-            await tx.execute("BEGIN IMMEDIATE")
+            # Every phase rolls back when it fails or is cancelled: a cancelled await doesn't stop the statement in
+            # aiosqlite's thread, and a connection left inside a transaction breaks every later write.
             try:
+                await tx.execute("BEGIN IMMEDIATE")
                 yield tx
+                await tx.execute("COMMIT")
             except BaseException:
-                with self._clock.busy():
-                    await self.writer.rollback()
+                await self._rollback()
                 raise
-            await tx.execute("COMMIT")
+
+    async def _rollback(self) -> None:
+        with self._clock.busy():
+            try:
+                await self.writer.rollback()  # queued after the cancelled statement; a no-op outside a transaction
+            except Exception:
+                log.warning("rollback failed", exc_info=True)
 
     async def execute(self, sql: str, params: Params = ()) -> int:
         """A single-statement write transaction."""

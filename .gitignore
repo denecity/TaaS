@@ -25,6 +25,8 @@ dist/
 logs/
 *.log
 *.pid
+# operator overrides of profile entries, saved next to the profile they change
+profiles/*.overrides.toml
 
 # Client files are copyrighted game data: never commit them
 client/*

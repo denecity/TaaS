@@ -153,7 +153,7 @@ L7  app (wiring), builtin_plugins (may import any public API)
 - **Lifecycle:** every service with background work implements `async start()` / `async stop()`. `Services.start()` starts them in dependency order, and `stop()` reverses it. FastAPI's lifespan calls both.
 
 ### 3.3 Identifiers
-- **Entity ids:** `<prefix>_<16 hex>` from `secrets.token_hex(8)`, through `core.ids.new_id("task")`. Prefixes: `goal`, `graph`, `task`, `swarm`, `bp` (blueprint), `mach` (machine), `run` (simulation run), `req` (firmware request), `snap` (content snapshot), `ct` (container).
+- **Entity ids:** `<prefix>_<16 hex>` from `secrets.token_hex(8)`, through `core.ids.new_id("task")`. Prefixes: `goal`, `graph`, `task`, `swarm`, `bp` (blueprint), `mach` (machine), `run` (simulation run), `req` (firmware request), `snap` (content snapshot), `ct` (container), `obs` (observation batch), `chat` and `plan` (LLM sessions), `prop` (LLM repair proposal).
 - **Turtles** use their CC computer id (int).
 - **Game resources** use `ResourceLocation`: a validated `str` subtype in `ns:path` form, lowercase. A missing namespace defaults to `minecraft:`.
 
@@ -209,8 +209,8 @@ Sections and keys, each with a default in `core.config`:
 ### 3.10 Event bus
 - `core.bus.Bus`: `publish(topic: str, payload: BaseModel)`, `subscribe(pattern: str) -> AsyncIterator[Envelope]` (glob patterns like `turtle.*`), plus `subscribe_callback` for synchronous internal reactions.
 - `Envelope(topic, t, payload)`.
-- **Every topic has exactly one payload model,** registered in `core.bus.TOPICS`. Topics are listed in ARCHITECTURE section 13.1, plus `content.*`, `machine.*`, `stock.*`, `blueprint.*`, `progression.*` and `sim.*`.
-- The UI websocket hub forwards envelopes as JSON. Payload models are added to the OpenAPI schema, so frontend types are generated from them.
+- **Every topic has exactly one payload model,** registered in `core.bus.TOPICS`. Topics are listed in ARCHITECTURE section 13.1, plus `content.*`, `machine.*`, `stock.*`, `blueprint.*`, `progression.*`, `sim.*` (`sim.run`, `sim.live`), `settings.updated`, `llm.*` (`llm.message`, `llm.proposal`) and `turtle.removed`.
+- The UI websocket hub forwards envelopes as JSON. Payload models are added to the OpenAPI schema (`components.schemas`, with `x-topics` mapping each topic to its model), so frontend types are generated from them (`TopicPayloads` in `generated.ts`).
 - Delivery is in order per subscriber, with bounded queues (default 1000). A slow UI subscriber is disconnected instead of blocking publishers.
 
 ### 3.11 Async rules
@@ -547,7 +547,7 @@ class Machine(BaseModel):             # an instance in the world
 
 ### 7.3 Rules
 - **Every server state the UI shows comes from REST (initial load) plus websocket events (updates).** There is no polling, except a 30 s safety refetch on the Fleet screen.
-- Every mutation goes through TanStack Query mutations, with optimistic updates only for graph edits (the server version check prevents lost updates: `PATCH` carries `If-Match: <version>`).
+- Every mutation goes through TanStack Query mutations, with optimistic updates only for graph edits (the server version check prevents lost updates: a graph `PATCH` carries the `base_version` it was made against, and a stale one gets 409).
 - Heavy work (meshing, elk layout) runs in web workers.
 
 ---
@@ -689,8 +689,11 @@ Each phase lists **what to build**, **key details** not covered elsewhere, and *
   - `tools.py`: one definition per tool, used by both MCP and OpenRouter. Each tool calls the same services as the API.
   - `mcp_server.py`: FastMCP mounted at `/mcp`.
   - `openrouter.py`: chat loop with tool calling, step budget, streaming to the console websocket.
-  - Prompts: planner, repair. Repair runs on the `task.status → blocked` hook if `auto_repair` is on, otherwise when you trigger it.
-  - The `llm_drive` skill (budgeted).
+  - Prompts: planner, repair. Repair runs on the `task.status → blocked` hook (and on a task's last failed attempt) if `auto_repair` is on, otherwise when you trigger it. Its proposals are applied by the operator, or right away for swarms with `llm_repair_apply`.
+  - The `llm_drive` skill (budgeted, swarm policy `llm_drive`).
+  - `routes.py`: `/api/llm/*` (the llm package builds its own router, since `api` sits beside it in the layers).
+- `simulation.py` (its own layer between `llm | api` and `tasks`): dry runs on isolated services in a worker thread, and live simulated swarms in their own dimension.
+- `db/settings.py`: runtime settings (`PATCH /api/settings`) stored in `app_state`, overriding `taas.toml`.
 - **Done when:**
   - API tests for every router (happy path + main errors)
   - websocket hub tests
