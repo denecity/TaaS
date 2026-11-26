@@ -209,7 +209,7 @@ Sections and keys, each with a default in `core.config`:
 ### 3.10 Event bus
 - `core.bus.Bus`: `publish(topic: str, payload: BaseModel)`, `subscribe(pattern: str) -> AsyncIterator[Envelope]` (glob patterns like `turtle.*`), plus `subscribe_callback` for synchronous internal reactions.
 - `Envelope(topic, t, payload)`.
-- **Every topic has exactly one payload model,** registered in `core.bus.TOPICS`. Topics are listed in ARCHITECTURE section 13.1, plus `content.*`, `machine.*`, `stock.*`, `progression.*` and `sim.*`.
+- **Every topic has exactly one payload model,** registered in `core.bus.TOPICS`. Topics are listed in ARCHITECTURE section 13.1, plus `content.*`, `machine.*`, `stock.*`, `blueprint.*`, `progression.*` and `sim.*`.
 - The UI websocket hub forwards envelopes as JSON. Payload models are added to the OpenAPI schema, so frontend types are generated from them.
 - Delivery is in order per subscriber, with bounded queues (default 1000). A slow UI subscriber is disconnected instead of blocking publishers.
 
@@ -676,10 +676,11 @@ Each phase lists **what to build**, **key details** not covered elsewhere, and *
   - scenario: "obtain 8 iron ingots" without a furnace (mine stone, craft a furnace, place it next to storage, smelt)
 
 ### P10: Blueprints
-- `blueprints/`: importers (`.schem` v2/v3, `.nbt`, `.litematic` with multiple regions), name mapping against content, transforms (positions + states), placement rules (`minecraft` plugin data + engine), placeability analysis, BOM (through the content `placed_by` mapping), the build planner (ARCHITECTURE 14.4), skills `build_layer`, `clear_area`, `verify_build`, the `build_blueprint` expander.
+- `blueprints/`: importers (`.schem` v2/v3, `.nbt`, `.litematic` with multiple regions), name mapping against content, transforms (positions + states), placement rules (rule kinds in the engine, the vanilla table as `minecraft` plugin data), placeability analysis, BOM (through the content block → item mapping), `BlueprintService` (storage, preview, the cells a placement asks for).
+- `skills/core/building.py`: `clear_area`, `build_layer`, `verify_build`; `tasks/building.py`: the `build_blueprint` expander (ARCHITECTURE 14.4).
 - **Done when:**
-  - unit tests for each importer (fixture files), rotation and mirror of states (stairs, logs, slabs, doors flagged impossible)
-  - scenario: build a 7×5×7 house with stairs and slabs from a `.schem` in the simulator, `verify_build` reports 0 differences for placeable blocks and lists the impossible ones
+  - unit tests for each importer (fixtures written by `tests/support/schematics.py`), rotation and mirror of states (stairs, logs, slabs, doors flagged impossible), every rule checked against the simulator's placement matrix (property test over the house's states and all transforms)
+  - scenario: build a 7×5×7 house with stairs and slabs from a `.schem` in the simulator, `verify_build` reports 0 differences for placeable blocks and lists the impossible ones (also rotated, with two turtles in two sections)
 
 ### P11: API, websocket hub, LLM
 - `api/`: every router from ARCHITECTURE 13.3 plus content, progression, machines, processes, simulation and plugins endpoints. Also the UI websocket hub (topics, region subscriptions), static frontend serving, `/firmware/*`.

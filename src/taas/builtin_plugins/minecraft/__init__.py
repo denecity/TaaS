@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from taas.blueprints import PlacementRule
 from taas.builtin_plugins.minecraft.recipes import ADAPTERS
 from taas.core import Face
 from taas.plugins import PluginContext
@@ -67,6 +68,64 @@ PROCESS_TYPES = (
 )
 
 
+PLACEMENT_RULES: list[PlacementRule] = [
+    PlacementRule(
+        pattern=r"minecraft:[a-z_]+_door|minecraft:[a-z_]+_bed",
+        kind="impossible",
+        reason="two-block parts (BACKLOG-14)",
+    ),
+    PlacementRule(
+        pattern=r"minecraft:(tall_grass|large_fern|sunflower|lilac|rose_bush|peony|pitcher_plant|small_dripleaf"
+        r"|tall_seagrass)",
+        kind="impossible",
+        reason="two-block plant (BACKLOG-14)",
+    ),
+    PlacementRule(
+        pattern=r"minecraft:(piston_head|moving_piston|nether_portal|end_portal|end_gateway|fire|soul_fire"
+        r"|bubble_column|water|lava)",
+        kind="impossible",
+        reason="not a placeable block",
+    ),
+    PlacementRule(
+        pattern=r"minecraft:wall_torch",
+        kind="approximate",
+        place_as="minecraft:torch",
+        reason="wall torches are placed as standing torches",
+    ),
+    PlacementRule(
+        pattern=r"minecraft:soul_wall_torch",
+        kind="approximate",
+        place_as="minecraft:soul_torch",
+        reason="wall torches are placed as standing torches",
+    ),
+    PlacementRule(
+        pattern=r"minecraft:redstone_wall_torch",
+        kind="approximate",
+        place_as="minecraft:redstone_torch",
+        reason="wall torches are placed as standing torches",
+    ),
+    PlacementRule(
+        pattern=r"minecraft:(ladder|[a-z_]+_wall_sign|[a-z_]+_wall_hanging_sign|lever|[a-z_]+_button"
+        r"|tripwire_hook|[a-z_]+_wall_banner|[a-z_]+_wall_head|[a-z_]+_wall_skull)",
+        kind="approximate",
+        reason="wall-attached: placed without its wall orientation",
+    ),
+    PlacementRule(
+        pattern=r"minecraft:(furnace|blast_furnace|smoker|chest|trapped_chest|barrel|dropper|dispenser|observer"
+        r"|piston|sticky_piston|carved_pumpkin|jack_o_lantern|[a-z_]+_glazed_terracotta)",
+        kind="facing_placer",
+    ),
+    PlacementRule(pattern=r"minecraft:[a-z_]+_stairs", kind="stairs"),
+    PlacementRule(
+        pattern=r"minecraft:([a-z_]+_(log|wood|stem|hyphae)|basalt|polished_basalt|bone_block|hay_block|chain"
+        r"|quartz_pillar|purpur_pillar|deepslate|muddy_mangrove_roots)",
+        kind="axis",
+    ),
+    PlacementRule(pattern=r"minecraft:[a-z_]+_slab", kind="slab"),
+]
+"""How turtles place vanilla blocks (IN_GAME_CHECKLIST P1 confirms them; the simulator follows the same table)."""
+
+
 def register(ctx: PluginContext) -> None:
     for recipe_type, adapter in ADAPTERS.items():
         ctx.register_recipe_adapter(recipe_type, adapter)
@@ -74,6 +133,15 @@ def register(ctx: PluginContext) -> None:
         ctx.register_machine_type(mt)
     for pt in PROCESS_TYPES:
         ctx.register_process_type(pt)
+    ctx.register_placement_rules(PLACEMENT_RULES)
 
 
-__all__ = ["ADAPTERS", "FURNACE_FUEL", "MACHINE_TYPES", "PROCESS_TYPES", "furnace_like", "register"]
+__all__ = [
+    "ADAPTERS",
+    "FURNACE_FUEL",
+    "MACHINE_TYPES",
+    "PLACEMENT_RULES",
+    "PROCESS_TYPES",
+    "furnace_like",
+    "register",
+]

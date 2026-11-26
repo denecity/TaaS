@@ -1,5 +1,6 @@
 """Goals, task graphs, the scheduler and the executor (ARCHITECTURE 6.3, 7)."""
 
+from taas.tasks.building import CORE_EXPANDERS, BuildBlueprintGoal, expand_build_blueprint
 from taas.tasks.executor import DriverProvider, Executor, jsonable
 from taas.tasks.expanders import (
     BASIC_EXPANDERS,
@@ -43,7 +44,7 @@ from taas.tasks.models import (
     TaskStatus,
     TaskUpdated,
 )
-from taas.tasks.production import CORE_EXPANDERS, ObtainItemsGoal, PursueNodeGoal, plan_tasks
+from taas.tasks.production import ObtainItemsGoal, PursueNodeGoal, plan_tasks
 from taas.tasks.scheduler import Assignment, SchedulerService, maintenance_need
 from taas.tasks.service import TaskService
 
@@ -59,6 +60,7 @@ __all__ = [
     "AddEdge",
     "AddTask",
     "Assignment",
+    "BuildBlueprintGoal",
     "CustomGoal",
     "DriverProvider",
     "Executor",
@@ -88,6 +90,7 @@ __all__ = [
     "UpdateTask",
     "apply_patch",
     "depths",
+    "expand_build_blueprint",
     "expander",
     "find_cycle",
     "jsonable",

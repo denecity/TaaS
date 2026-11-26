@@ -1,5 +1,6 @@
 """The core skills (ARCHITECTURE 8.4)."""
 
+from taas.skills.core.building import build_layer, clear_area, placed_ok, verify_build
 from taas.skills.core.logistics import deliver, fetch_items, refuel, unload
 from taas.skills.core.mining import (
     layer_groups,
@@ -47,6 +48,9 @@ CORE_SKILLS: tuple[SkillDef, ...] = (
     operate_inventory_machine,
     run_process,
     place_machine,
+    clear_area,
+    build_layer,
+    verify_build,
 )
 
 __all__ = [
@@ -56,6 +60,7 @@ __all__ = [
     "layer_groups",
     "mine_box",
     "mine_connected",
+    "placed_ok",
     "resolve_inputs",
     "scan_points",
     "serpentine",

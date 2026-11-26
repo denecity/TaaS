@@ -119,7 +119,10 @@ FACING_TOWARDS_PLACER = re.compile(
     r"sticky_piston|carved_pumpkin|jack_o_lantern|[a-z_]+_glazed_terracotta)$"
 )
 STAIRS = re.compile(r"_stairs$")
-AXIS_BLOCKS = re.compile(r"_(log|wood|stem|hyphae)$|^minecraft:(basalt|polished_basalt|bone_block|hay_block|chain)$")
+AXIS_BLOCKS = re.compile(
+    r"_(log|wood|stem|hyphae)$|^minecraft:(basalt|polished_basalt|bone_block|hay_block|chain|quartz_pillar"
+    r"|purpur_pillar|deepslate|muddy_mangrove_roots)$"
+)
 SLABS = re.compile(r"_slab$")
 
 

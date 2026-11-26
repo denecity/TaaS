@@ -534,9 +534,9 @@ The API is the single contract. The frontend, the MCP server and the built-in LL
 ## 14. Building engine
 
 ### 14.1 Import
-- **Formats:** Sponge Schematic v2/v3 (`.schem`, WorldEdit) and vanilla structure files (`.nbt`) first, Litematica (`.litematic`) later. All are NBT and parsed with `nbtlib`.
-- **Result:** a `Blueprint` (size, palette of block + state, block index array, optional block-entity data, which is kept but not placeable in v2.0).
-- **Name mapping:** block names are resolved against the registry. Unknown names are flagged for mapping, for example when a schematic comes from another mod pack.
+- **Formats:** Sponge Schematic v2/v3 (`.schem`, WorldEdit), vanilla structure files (`.nbt`) and Litematica (`.litematic`, every region merged into one grid). All are NBT and parsed with `nbtlib`.
+- **Result:** a `Blueprint` (size, palette of block + state with air at index 0, a `uint16` index array `[y, z, x]`, optional block-entity data, which is kept but not placed: BACKLOG-13). Index `0xFFFF` means "don't care" (structure voids, cells no region covers): the build leaves those cells alone, while air cells are cleared.
+- **Name mapping:** block names are resolved against the active content snapshot (a block, or an item of the same id). Unknown names are reported by the preview and placed as `impossible` until the operator maps them (`BlueprintMeta.mapping`, source name → pack name), for example when a schematic comes from another mod pack.
 
 ### 14.2 Transform and preview
 - **Transform:** translate to an anchor pose, rotate by 90° steps around Y, mirror. Block states are rotated as well (`facing`, `axis`, `rotation`, `half`, ...).
@@ -551,19 +551,23 @@ The API is the single contract. The frontend, the MCP server and the built-in LL
   - **Estimated time and fuel.**
 
 ### 14.3 Placeability
-- A placement table maps block state properties to turtle placement actions:
-  - `facing` blocks → `place()` from the cell the block should face, with the matching turtle heading
-  - `axis` (logs, pillars) → placed from the axis direction
-  - `half=top` slabs and stairs → `placeUp()` from below, or placing against a block's top face
+- A placement table maps block names to a rule kind, and the kind maps the wanted state to a placement action (block, direction, where to stand, heading, the properties to verify):
+  - `facing_placer` (furnaces, chests, observers, ...): `placeDown()` from above, facing away from the wanted `facing` (the block faces the turtle). Vertical `facing` is `approximate`.
+  - `stairs`: `placeDown()` from above, heading = `facing`; `half=top` is `approximate` (placed upright).
+  - `axis` (logs, pillars): `axis=y` from above; `axis=x`/`z` with `place()` from the cell next to it along the axis.
+  - `slab`: bottom from above, `type=top` with `placeUp()` from below; double slabs are `approximate`.
+  - `approximate` (wall torches become torches, wall-attached blocks lose their wall) and `impossible` (doors, beds, tall plants, fluids, portals; any `waterlogged=true` state).
+  - Properties the game derives from neighbours (`shape`, `north`, `powered`, ...) are never compared.
 - Placement rules are registered by plugins (the vanilla rules come from the built-in `minecraft` plugin). Each rule is tested in the simulator against its claimed result, and verified once in game with `inspect` after placing.
 - Unknown modded blocks default to `ok` (no orientation) and are flagged when the post-placement `inspect` shows a different state. The operator can then add a rule.
 
 ### 14.4 Build planning → task graph
-1. **Clearing** tasks for conflicting cells (if the operator chose "clear").
-2. **Material** tasks: `fetch_items` from the swarm's storage, split into turtle loads.
-3. **Layers:** one `build_layer` task per Y level, bottom to top. Layer `n+1` depends on layer `n`. Large layers are split into sections that can run in parallel.
-4. **Inside a layer:** the default strategy is to fly one block above the layer and `placeDown()`, ordered in a serpentine pattern. Blocks that need orientation or support (torches, ladders, falling blocks) are placed in a second pass once their support exists.
-5. **Verification** task (optional): inspect a sample of cells, or every cell, and report differences. These may be spawned as fix-up tasks.
+The `build_blueprint` goal expands to:
+1. **Gathering** (optional, `gather`): the `obtain_items` graph for the bill of materials; storage stock counts.
+2. **Clearing** (`clear`, default on): one `clear_area` task per section, top down, digging cells that should be air or hold another block. Protected and container blocks are left and reported.
+3. **Layers:** one `build_layer` task per Y level and section, bottom to top. Every layer depends on the whole layer below (and on clearing and gathering). Sections (default one per turtle, at least `min_section_width` wide) run in parallel.
+4. **Inside a layer:** `build_layer` loads materials from storage itself, one inventory at a time. It places forward placements first (their standing cells in the layer are still free), then upward ones (falling back to placing down when the cell below is taken), then flies one block above the layer and places down in serpentine rows. Cells that already match are skipped, so a retried task resumes. Every placement is inspected. Support-aware ordering (torches after their wall, falling blocks) is BACKLOG-20.
+5. **Verification** (`verify`, default on): `verify_build` compares every cell (inspecting unseen ones) and reports differences, impossible and approximated cells. Fix-up tasks from its differences are BACKLOG-20.
 
 ### 14.5 GUI flow
 Upload → pick an anchor in the 3D view → rotate and move the ghost → see the BOM and placeability warnings → "Plan" (draft graph in the staging screen) → optionally "Simulate" → "Commit".

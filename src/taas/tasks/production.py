@@ -257,3 +257,4 @@ async def expand_pursue_node(p: PursueNodeGoal, ctx: ExpandContext) -> list[Task
 
 
 CORE_EXPANDERS: tuple[GoalExpander, ...] = (*BASIC_EXPANDERS, expand_obtain_items, expand_pursue_node)
+"""Basic and production expanders (`taas.tasks.CORE_EXPANDERS` adds `build_blueprint`)."""

@@ -17,6 +17,7 @@ from fastapi import FastAPI
 
 import taas
 from taas import api
+from taas.blueprints import BlueprintService
 from taas.content import ContentService
 from taas.coord import ReservationTable
 from taas.core import Bus, Clock, Config, Envelope, RealClock, load_config, setup_logging, teardown_logging
@@ -105,6 +106,7 @@ class Services:
     machines: MachineService
     stock: StockService
     planning: PlanningService
+    blueprints: BlueprintService
     skills: SkillRegistry
     expanders: ExpanderRegistry
     reservations: ReservationTable
@@ -133,6 +135,7 @@ class Services:
         await self.swarms.start()
         await self.machines.start()
         await self.stock.start()
+        await self.blueprints.start()
         await self.tasks.start()
         await self.scheduler.start()
         log.info("TaaS %s started", taas.__version__)
@@ -141,6 +144,7 @@ class Services:
         await self.scheduler.stop()
         await self.executor.stop()
         await self.tasks.stop()
+        await self.blueprints.stop()
         await self.stock.stop()
         await self.machines.stop()
         await self.swarms.stop()
@@ -235,6 +239,15 @@ async def build_services(config: Config, clock: Clock, *, configure_logging: boo
     planning = PlanningService(content, process_registry, machines, stock, fleet)
     progression.stock_provider = stock.for_swarm
     facades.extra.update(process_registry=process_registry, machines=machines, stock=stock, planning=planning)
+    blueprints = BlueprintService(
+        clock,
+        bus,
+        repos,
+        content,
+        world,
+        rules=lambda: plugins.registries.placement_rules.values(),  # noqa: PLW0108
+    )
+    facades.extra["blueprints"] = blueprints
     skills = SkillRegistry(CORE_SKILLS, lambda: plugins.registries.skills.values())  # noqa: PLW0108
     expanders = ExpanderRegistry(CORE_EXPANDERS, lambda: plugins.registries.goal_expanders.values())  # noqa: PLW0108
     reservations = ReservationTable(clock, swarm_priority=swarms.priority)
@@ -282,6 +295,7 @@ async def build_services(config: Config, clock: Clock, *, configure_logging: boo
         machines=machines,
         stock=stock,
         planning=planning,
+        blueprints=blueprints,
         skills=skills,
         expanders=expanders,
         reservations=reservations,
