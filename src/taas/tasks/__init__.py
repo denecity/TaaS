@@ -2,7 +2,7 @@
 
 from taas.tasks.executor import DriverProvider, Executor, jsonable
 from taas.tasks.expanders import (
-    CORE_EXPANDERS,
+    BASIC_EXPANDERS,
     CustomGoal,
     ExpandContext,
     ExpanderRegistry,
@@ -43,11 +43,13 @@ from taas.tasks.models import (
     TaskStatus,
     TaskUpdated,
 )
+from taas.tasks.production import CORE_EXPANDERS, ObtainItemsGoal, PursueNodeGoal, plan_tasks
 from taas.tasks.scheduler import Assignment, SchedulerService, maintenance_need
 from taas.tasks.service import TaskService
 
 __all__ = [
     "ACTIVE",
+    "BASIC_EXPANDERS",
     "CORE_EXPANDERS",
     "MAINTENANCE_KIND",
     "MAINTENANCE_PRIORITY",
@@ -69,7 +71,9 @@ __all__ = [
     "GraphPatch",
     "GraphUpdated",
     "MineRegionGoal",
+    "ObtainItemsGoal",
     "PatchResult",
+    "PursueNodeGoal",
     "RemoveEdge",
     "RemoveTask",
     "SchedulerService",
@@ -88,6 +92,7 @@ __all__ = [
     "find_cycle",
     "jsonable",
     "maintenance_need",
+    "plan_tasks",
     "split_box",
     "validate_tasks",
 ]

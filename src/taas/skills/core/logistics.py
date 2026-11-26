@@ -9,6 +9,7 @@ from pydantic import Field
 from taas.core import TaasModel
 from taas.skills.context import SkillContext
 from taas.skills.core.common import Direction, act, go_to_container, inventory, refuel_from_inventory
+from taas.skills.core.containers import list_container, observe_container, take_items
 from taas.skills.framework import skill
 from taas.world import FUEL
 
@@ -71,6 +72,7 @@ async def unload(ctx: SkillContext, p: UnloadParams) -> dict[str, Any]:
             if after:
                 pending = True
                 break
+        await observe_container(ctx, c, direction)
         if not pending:
             break
     if pending:
@@ -162,6 +164,11 @@ async def fetch_items(ctx: SkillContext, p: FetchItemsParams) -> dict[str, Any]:
         direction = await go_to_container(ctx, c)
         if direction is None:
             continue
+        if await list_container(ctx, direction) is not None:
+            need = {k: v - now.get(k, 0) for k, v in wanted.items() if v > now.get(k, 0)}
+            await take_items(ctx, direction, need)
+            await observe_container(ctx, c, direction)
+            continue
         put_back: list[int] = []
         for _ in range(MAX_SUCKS):
             now = await have()
@@ -212,6 +219,7 @@ async def deliver(ctx: SkillContext, p: DeliverParams) -> dict[str, Any]:
         delivered[stack.name] = delivered.get(stack.name, 0) + moved
         if left is not None:
             left[stack.name] -= moved
+    await observe_container(ctx, c, direction)
     if left is not None and any(v > 0 for v in left.values()):
         ctx.need_help("not carrying everything to deliver", missing={k: v for k, v in left.items() if v > 0})
     return {"delivered": delivered}

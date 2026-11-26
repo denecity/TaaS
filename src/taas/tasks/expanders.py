@@ -277,4 +277,5 @@ def expand_custom(p: CustomGoal, ctx: ExpandContext) -> list[TaskSpec]:
     return list(p.tasks)
 
 
-CORE_EXPANDERS: tuple[GoalExpander, ...] = (expand_mine_region, expand_strip_mine, expand_custom)
+BASIC_EXPANDERS: tuple[GoalExpander, ...] = (expand_mine_region, expand_strip_mine, expand_custom)
+"""The expanders that need no production planning (`taas.tasks.CORE_EXPANDERS` adds the production goals)."""

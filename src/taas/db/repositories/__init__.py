@@ -102,6 +102,12 @@ class TaskRepo(_JsonRepo):
         await tx.execute("DELETE FROM tasks WHERE graph_id = ?", (graph_id,))
 
 
+class ContainerStockRepo(_JsonRepo):
+    """Known contents of a container: `{"items": {name: count}}`."""
+
+    table = "container_stock"
+
+
 class MachineRepo(_JsonRepo):
     table = "machines"
     columns = ("swarm_id", "type", "status")
@@ -332,6 +338,7 @@ class Repositories:
         self.graph_versions = GraphVersionRepo(db)
         self.tasks = TaskRepo(db)
         self.machines = MachineRepo(db)
+        self.container_stock = ContainerStockRepo(db)
         self.sim_runs = SimRunRepo(db)
         self.world_sections = WorldSectionRepo(db)
         self.registry = ObservedRegistryRepo(db)

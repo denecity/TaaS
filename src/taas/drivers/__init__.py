@@ -23,6 +23,7 @@ from taas.drivers.base import (
 )
 from taas.drivers.real import MOTION_QUEUE, RealDriver
 from taas.drivers.sim_driver import SimDriver
+from taas.drivers.simcontent import RecipeCrafter, furnace_smelter, install_content
 
 __all__ = [
     "INVENTORY_CHANGING",
@@ -41,8 +42,11 @@ __all__ = [
     "PeripheralWrapper",
     "Pipeline",
     "RealDriver",
+    "RecipeCrafter",
     "RecordingHooks",
     "RunOutcome",
     "SimDriver",
+    "furnace_smelter",
+    "install_content",
     "item_observation",
 ]

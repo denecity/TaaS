@@ -15,6 +15,16 @@ from taas.skills.core.mining import (
     tunnel_box,
 )
 from taas.skills.core.movement import calibrate_pose, move_to, park
+from taas.skills.core.processing import (
+    craft_in_turtle,
+    craft_layout,
+    find_site,
+    operate_furnace_like,
+    operate_inventory_machine,
+    place_machine,
+    resolve_inputs,
+    run_process,
+)
 from taas.skills.core.scan import scan_area, scan_points
 from taas.skills.framework import SkillDef
 
@@ -32,13 +42,21 @@ CORE_SKILLS: tuple[SkillDef, ...] = (
     tunnel,
     strip_mine,
     mine_resource,
+    craft_in_turtle,
+    operate_furnace_like,
+    operate_inventory_machine,
+    run_process,
+    place_machine,
 )
 
 __all__ = [
     "CORE_SKILLS",
+    "craft_layout",
+    "find_site",
     "layer_groups",
     "mine_box",
     "mine_connected",
+    "resolve_inputs",
     "scan_points",
     "serpentine",
     "strip_boxes",

@@ -200,7 +200,7 @@ Sections and keys, each with a default in `core.config`:
 - `[logging]`: `level`, `json`
 
 ### 3.9 Persistence
-- Repositories in `db/repositories/` have one class per aggregate (`TurtleRepo`, `SwarmRepo`, `GoalRepo`, `GraphRepo`, `TaskRepo`, `WorldSectionRepo`, `ObservedRegistryRepo`, `BlueprintRepo`, `MachineRepo`, `ContainerRepo`, `SimRunRepo`, `TaskLogRepo`, `CommandLogRepo`).
+- Repositories in `db/repositories/` have one class per aggregate (`TurtleRepo`, `SwarmRepo`, `GoalRepo`, `GraphRepo`, `TaskRepo`, `WorldSectionRepo`, `ObservedRegistryRepo`, `BlueprintRepo`, `MachineRepo`, `ContainerRepo`, `ContainerStockRepo` (known container contents), `SimRunRepo`, `TaskLogRepo`, `CommandLogRepo`).
 - Services never write SQL. Repositories never contain business logic.
 - Aggregates stored as JSON columns carry `schema_version`. A loader per aggregate upgrades old versions on read. Old versions are never left unreadable.
 - Writes for one aggregate happen in one transaction. The DB is one writer connection plus a small pool of reader connections.
@@ -209,7 +209,7 @@ Sections and keys, each with a default in `core.config`:
 ### 3.10 Event bus
 - `core.bus.Bus`: `publish(topic: str, payload: BaseModel)`, `subscribe(pattern: str) -> AsyncIterator[Envelope]` (glob patterns like `turtle.*`), plus `subscribe_callback` for synchronous internal reactions.
 - `Envelope(topic, t, payload)`.
-- **Every topic has exactly one payload model,** registered in `core.bus.TOPICS`. Topics are listed in ARCHITECTURE section 13.1, plus `content.*`, `machine.*`, `progression.*` and `sim.*`.
+- **Every topic has exactly one payload model,** registered in `core.bus.TOPICS`. Topics are listed in ARCHITECTURE section 13.1, plus `content.*`, `machine.*`, `stock.*`, `progression.*` and `sim.*`.
 - The UI websocket hub forwards envelopes as JSON. Payload models are added to the OpenAPI schema, so frontend types are generated from them.
 - Delivery is in order per subscriber, with bounded queues (default 1000). A slow UI subscriber is disconnected instead of blocking publishers.
 
@@ -449,16 +449,19 @@ class MachineType(BaseModel):
     build_notes: str | None = None    # steps a blueprint can't express (activation, configuration)
 
 class ProcessType(BaseModel):
-    id: ResourceLocation              # usually a recipe type id
+    id: ResourceLocation              # usually a recipe type id (or a recipe's `process_type`)
     machine_types: list[ResourceLocation]   # machines that can run it (any one)
-    skill: str                        # skill that operates the machine for one batch
+    skill: str | None                 # skill that operates the machine; None = done by hand (manual)
     batch: Literal["per_recipe", "stackable"]
     timing: Literal["fixed", "poll_output", "event"]
+    time_s_per_item: float            # planner estimate when the recipe has no duration
+    fuel: dict[ResourceLocation, float]     # fuel item -> batches one item runs (empty: no fuel)
 
 class Machine(BaseModel):             # an instance in the world
     id: str; swarm_id: str | None
     type: ResourceLocation
-    anchor: BlockPos; rotation: Rotation
+    dim: str; x: int; y: int; z: int  # the anchor
+    rotation: Rotation
     status: Literal["planned", "building", "ready", "busy", "broken", "unknown"]
     built_from_goal: str | None
     notes: str | None
@@ -467,9 +470,11 @@ class Machine(BaseModel):             # an instance in the world
 ### 6.2 Resolution chain
 **Item → recipe → process type → machine type → machine instance → skill.**
 
-- If there is no ready instance of a needed machine type, the production planner adds a **"provide machine"** step:
-  - if the machine type has a `structure`: a `build_blueprint` goal for it, at a site the operator chooses in the World view. Until a site is chosen, that task is `blocked` with a clear reason.
-  - otherwise: a `place_machine` task, if the block item is in stock.
+- Port access: `processes.port_access(machine, port)` rotates the port's cell and face with the machine and gives the cell a turtle stands in, the heading it faces and the direction it acts in (`forward`, `up`, `down`).
+- If there is no ready instance of a needed machine type, the planner prices **providing one**: a placed machine costs a fixed penalty plus its block item (planned like any other item). A machine whose block can't be obtained is ruled out, so a faster but unobtainable machine (a blast furnace in a pack without its recipe) loses to an obtainable one. `obtain_items` then adds the block item to the targets and a `place_machine` task that the process tasks depend on:
+  - single-block machines: `place_machine` takes the block from storage and places it at the nearest site next to the storage where the machine cell and every port's standing cell are known air (or at given `x`/`y`/`z`), then registers the instance.
+  - multiblocks (`structure`): built from their blueprint (P10); the site is the operator's choice (BACKLOG-10).
+  - turtle machines (`kind: "turtle"`) are never placed: a swarm turtle with the required capabilities counts as an instance.
 - **Rituals and processes that are more than "insert, wait, extract"** are machine types with `access: "custom"` and their own skill, supplied by a plugin. The framework only guarantees the resolution chain, reservations around the machine footprint, and stock accounting.
 
 ### 6.3 Production planner (`processes/planner.py`)
@@ -479,31 +484,36 @@ class Machine(BaseModel):             # an instance in the world
     1. stock
     2. mining (from the inverse loot index: blocks that drop it, with silk-touch and fortune requirements)
     3. a recipe
-  - Choice by cost: estimated turtle-seconds + scarcity penalties + preference rules from the profile. Tags are resolved to concrete items (by stock first, then profile preference, then the most common item).
+  - Choice by cost: estimated turtle-seconds per item, plus penalties for heuristic recipes, manual processes, fluids and missing machines (6.2). Items in stock cost a fetch. Ties go to the shorter name (`iron_ore` before `deepslate_iron_ore`); the other drop blocks are passed to `mine_resource` as `also`. Tags resolve to concrete items: the member most in stock if it covers the need, else the cheapest.
+  - Planning is synchronous over a `PlannerData` source (`recipes_for`, `dropped_by`, `tag_members`): `StoreData` reads the snapshot store on a worker thread, `MemoryData` serves tests. `PlanningService` adds the swarm's storage stock and its available machine types.
   - Cycles (e.g. iron block ↔ ingots) are cut by a visited set per branch, and recipes producing their own inputs are only used when net-positive.
   - By-products with `chance < 1` never satisfy demand. They are counted as bonus only.
+  - Surplus (a recipe making more than needed, e.g. 4 planks when 2 are needed) is used by later steps as source `surplus`; the task that consumes it depends on the task that makes it.
 - **Output:** a `ProductionPlan` tree (each node is an item, a count, the source chosen, the alternatives considered and the cost), plus totals: raw materials, machines needed, estimated time.
-- **The expander `obtain_items`** turns a plan into a task graph:
-  - `fetch_items` from storage
-  - `mine_resource` tasks (each with an area hint chosen by the operator, or from the world model's known ore positions)
-  - `run_process` tasks per batch, one per process type batch and machine
-  - "provide machine" sub-graphs
-  - a final `deliver` task into the swarm's storage
-- Property tests (`hypothesis`) check: totals are conserved, there are no negative stocks, every leaf is stock or mining or blocked, and planning ends on cyclic recipe sets.
+- **The expander `obtain_items`** (`tasks/production.py`) turns a plan into a task graph around the swarm's storage, which every task uses as its hub (a swarm without storage is refused):
+  - one `mine_resource` task per block (known positions from the world model) plus an `unload` on the same turtle
+  - one process task per recipe step, with the process type's skill (`craft_in_turtle`, `operate_furnace_like`, ...) and the planner's ingredient choices and fuel; manual steps become `run_process` tasks that wait for the operator
+  - `place_machine` tasks for missing machines (6.2)
+  - with `deliver_to`: a final `fetch_items` + `deliver` pair
+  - plans with unresolved items are refused with the plan in the error details; `allow_manual: false` refuses plans with manual steps
+- **The expander `pursue_node`** obtains the item tasks of a progression node (a tag task resolves to its cheapest member); advancement and custom tasks stay with the operator.
+- Property tests (`hypothesis`) check: every recipe step's inputs ask for exactly batches times the ingredient counts, stock is never over-used, every leaf is stock, surplus, mining or unresolved, the targets are covered, and planning ends on cyclic recipe sets.
 
 ### 6.4 Built-in process support (one-shot scope)
-- **Turtle crafting** (`computercraft` plugin): machine type `computercraft:crafty_turtle` (kind `turtle`, requires capability `craft`).
-  - Skill `craft_in_turtle`:
-    1. Empty every non-grid slot into the swarm's storage or a buffer container.
-    2. Lay out the grid in slots 1–3, 5–7, 9–11, following the recipe `shape`.
-    3. Call `turtle.craft(n)`.
+- **Storage hub** (`skills/core/containers.py`): process skills store the whole inventory, then take exactly the items of one round from storage. A turtle's `suck` takes the first non-empty slot, so `take_items` first moves the wanted stack to slot 1 with the container's own `pushItems` (IN_GAME_CHECKLIST X2). Every container interaction lists the container through the generic inventory peripheral and reports it to `StockService`, which is how stock is known. Rounds are checkpointed.
+- **Turtle crafting** (`computercraft` plugin): machine type `computercraft:crafty_turtle` (kind `turtle`, requires capability `can_craft`), process type `minecraft:crafting`.
+  - Skill `craft_in_turtle`, per round of up to one stack:
+    1. Store the inventory.
+    2. Take each grid cell's items straight into its slot (1–3, 5–7, 9–11), following the trimmed recipe `shape` (or in order for shapeless recipes).
+    3. Call `turtle.craft(n)` with slot 16 selected.
     4. Store the output.
-  - Handles shapeless recipes, partial batches and stack limits.
 - **Smelting family** (`minecraft` plugin): machine types for furnace, blast furnace and smoker.
   - Ports: `input` = top face, `fuel` = side face, `output` = bottom face, using `drop_suck`.
-  - Skill `operate_furnace_like`: inserts input and fuel, then polls the output through the generic inventory peripheral (`list()`) when adjacent, or waits for the computed duration. Extracts the results and handles fuel accounting.
-- **Generic inventory machine** (`minecraft` plugin): `operate_inventory_machine` is driven only by `PortSpec`s and `timing`. Plugins can use it for simple modded machines without writing a skill.
-- **Smithing and stonecutting** are listed as process types with no automated machine skill yet. The planner marks them `manual`, and their tasks are `blocked`, waiting for the operator to do them. BACKLOG entries are created for each.
+  - Skill `operate_furnace_like`: per round of up to 64 items, takes input and fuel (`ProcessType.fuel`: coal smelts 8 items in a furnace, 4 in a blast furnace or smoker) from storage, drops them into the ports, waits for the recipe duration and sucks the output from below until all of it is out (asks for help after twice the expected time). The machine is `busy` meanwhile.
+- **Generic inventory machine**: `operate_inventory_machine` is the same loop without fuel, driven only by the `input` / `output` `PortSpec`s. Plugins can use it for simple modded machines without writing a skill.
+- `run_process` dispatches to a recipe's process skill. For manual processes it lists the storage and asks for help until the expected items are there (the operator makes them and retries the task).
+- **Simulator:** `drivers.install_content(world, recipes, tags)` gives the simulator a `turtle.craft` crafter from the snapshot's crafting recipes (shaped with mirroring, shapeless, tags) and furnace-like block entities (`sim.SimFurnace`: face-dependent slots, lazy cooking on the sim clock, vanilla burn times).
+- **Smithing, stonecutting and campfire cooking** are process types with no skill yet (BACKLOG-6, BACKLOG-7). The planner marks them `manual`, and their `run_process` tasks are `blocked`, waiting for the operator.
 
 ---
 
@@ -663,6 +673,7 @@ Each phase lists **what to build**, **key details** not covered elsewhere, and *
   - planner property tests
   - scenario: "obtain 16 torches" from scratch in the simulator (mine coal and wood, craft planks, sticks and torches in a crafty turtle)
   - scenario: "obtain 32 iron ingots" with a registered furnace (mine iron ore, smelt)
+  - scenario: "obtain 8 iron ingots" without a furnace (mine stone, craft a furnace, place it next to storage, smelt)
 
 ### P10: Blueprints
 - `blueprints/`: importers (`.schem` v2/v3, `.nbt`, `.litematic` with multiple regions), name mapping against content, transforms (positions + states), placement rules (`minecraft` plugin data + engine), placeability analysis, BOM (through the content `placed_by` mapping), the build planner (ARCHITECTURE 14.4), skills `build_layer`, `clear_area`, `verify_build`, the `build_blueprint` expander.

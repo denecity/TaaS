@@ -40,6 +40,20 @@ class Crafter(Protocol):
         ...
 
 
+class SimMachine(Protocol):
+    def slots(self, now_ms: int) -> Slots:
+        """All slots (the inventory peripheral's `list`)."""
+        ...
+
+    def insert(self, face: str, stack: Stack, now_ms: int) -> int:
+        """Puts items in through a face; returns how many went in."""
+        ...
+
+    def extract(self, face: str, limit: int, now_ms: int) -> Stack | None:
+        """Takes items out through a face."""
+        ...
+
+
 class NoRecipes:
     """The crafter until content recipes are plugged in (processes, P9)."""
 
@@ -197,6 +211,7 @@ class SimWorld:
         max_y: int = MAX_Y,
         gps: bool = True,
         crafter: Crafter | None = None,
+        machine_types: Mapping[str, Callable[[], SimMachine]] | None = None,
     ) -> None:
         self.generator: Generator = generator or Flat()
         self.dim = dim
@@ -206,6 +221,9 @@ class SimWorld:
         self.crafter: Crafter = crafter or NoRecipes()
         self.sections: dict[SectionKey, Section] = {}
         self.containers: dict[Vec3, Slots] = {}
+        self.machine_types: dict[str, Callable[[], SimMachine]] = dict(machine_types or {})
+        """Block name → factory of its block entity (furnaces, ...)."""
+        self.machines: dict[Vec3, SimMachine] = {}
         self.ground_items: dict[Vec3, list[Stack]] = {}
         self.turtles: dict[int, SimTurtle] = {}
         self.changes = 0
@@ -243,6 +261,11 @@ class SimWorld:
             self.containers[v] = [None] * blocks.CONTAINERS[name]
         elif name not in blocks.CONTAINERS:
             self.containers.pop(v, None)
+        if name in self.machine_types:
+            if v not in self.machines:
+                self.machines[v] = self.machine_types[name]()
+        else:
+            self.machines.pop(v, None)
 
     def fill(self, a: Vec3, b: Vec3, name: str | None) -> None:
         lo = Vec3(min(a.x, b.x), min(a.y, b.y), min(a.z, b.z))
@@ -310,3 +333,6 @@ class SimWorld:
 
     def container(self, v: Vec3) -> Slots | None:
         return self.containers.get(v)
+
+    def machine(self, v: Vec3) -> SimMachine | None:
+        return self.machines.get(v)

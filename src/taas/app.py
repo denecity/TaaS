@@ -25,6 +25,7 @@ from taas.drivers import Driver, RealDriver
 from taas.fleet import CapabilityProbe, FleetService, HealthThresholds, TurtleUpdate
 from taas.gateway import GatewayService
 from taas.plugins import PluginLoader
+from taas.processes import MachineService, PlanningService, ProcessRegistry, StockService
 from taas.progression import ProgressionService
 from taas.skills import CORE_SKILLS, SkillRegistry
 from taas.swarms import SwarmService
@@ -100,6 +101,10 @@ class Services:
     world: WorldService
     hooks: ServiceHooks
     swarms: SwarmService
+    process_registry: ProcessRegistry
+    machines: MachineService
+    stock: StockService
+    planning: PlanningService
     skills: SkillRegistry
     expanders: ExpanderRegistry
     reservations: ReservationTable
@@ -126,6 +131,8 @@ class Services:
         await self.gateway.start()
         await self.fleet.start()
         await self.swarms.start()
+        await self.machines.start()
+        await self.stock.start()
         await self.tasks.start()
         await self.scheduler.start()
         log.info("TaaS %s started", taas.__version__)
@@ -134,6 +141,8 @@ class Services:
         await self.scheduler.stop()
         await self.executor.stop()
         await self.tasks.stop()
+        await self.stock.stop()
+        await self.machines.stop()
         await self.swarms.stop()
         await self.fleet.stop()
         await self.gateway.stop()
@@ -217,6 +226,15 @@ async def build_services(config: Config, clock: Clock, *, configure_logging: boo
     facades.extra["swarms"] = swarms
 
     # lambdas: plugin registries are rebuilt on every (re-)activation
+    process_registry = ProcessRegistry(
+        lambda: plugins.registries.machine_types.values(),  # noqa: PLW0108
+        lambda: plugins.registries.process_types.values(),  # noqa: PLW0108
+    )
+    machines = MachineService(clock, bus, repos, process_registry)
+    stock = StockService(clock, bus, repos, swarms, fleet)
+    planning = PlanningService(content, process_registry, machines, stock, fleet)
+    progression.stock_provider = stock.for_swarm
+    facades.extra.update(process_registry=process_registry, machines=machines, stock=stock, planning=planning)
     skills = SkillRegistry(CORE_SKILLS, lambda: plugins.registries.skills.values())  # noqa: PLW0108
     expanders = ExpanderRegistry(CORE_EXPANDERS, lambda: plugins.registries.goal_expanders.values())  # noqa: PLW0108
     reservations = ReservationTable(clock, swarm_priority=swarms.priority)
@@ -260,6 +278,10 @@ async def build_services(config: Config, clock: Clock, *, configure_logging: boo
         world=world,
         hooks=hooks,
         swarms=swarms,
+        process_registry=process_registry,
+        machines=machines,
+        stock=stock,
+        planning=planning,
         skills=skills,
         expanders=expanders,
         reservations=reservations,

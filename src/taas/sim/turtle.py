@@ -209,6 +209,14 @@ class SimTurtle:
             return self.pos - self.heading.delta
         return self.pos + self.heading.delta
 
+    def _face_of(self, direction: str) -> str:
+        """The face of the target block a turtle acting in `direction` touches."""
+        if direction == "up":
+            return "down"
+        if direction == "down":
+            return "up"
+        return HEADING_NAMES[(int(self.heading) + 2) % 4]
+
     def _insert(self, stack: Stack, start: int) -> int:
         """Stores items like CC (`InventoryUtil.storeItemsFromOffset`): one pass from `start`, wrapping, into each
         slot that is empty or holds the same item. Returns how many didn't fit."""
@@ -275,7 +283,7 @@ class SimTurtle:
             "bottom": self._target("down"),
         }
         for side, v in sides.items():
-            if side not in out and self.world.container(v) is not None:
+            if side not in out and (self.world.container(v) is not None or self.world.machine(v) is not None):
                 name = self.world.name(v)
                 out[side] = name or "inventory"
         return dict(sorted(out.items()))
@@ -435,6 +443,13 @@ class SimTurtle:
         if s is None:
             return [False, "No items to drop"]
         target = self._target(direction)
+        machine = self.world.machine(target)
+        if machine is not None:
+            moved = machine.insert(self._face_of(direction), Stack(s.name, min(count, s.count)), self.clock_ms())
+            if moved == 0:
+                return [False, "No space for items"]
+            self._take_selected(moved)
+            return [True]
         inv = self.world.container(target)
         if inv is None:
             taken = self._take_selected(count)
@@ -451,6 +466,15 @@ class SimTurtle:
     def _suck(self, direction: str, args: tuple[Any, ...]) -> list[Any]:
         count = int(args[0]) if args and args[0] is not None else 64
         target = self._target(direction)
+        machine = self.world.machine(target)
+        if machine is not None:
+            got = machine.extract(self._face_of(direction), count, self.clock_ms())
+            if got is None:
+                return [False, "No items to take"]
+            rest = self._insert(got, start=self.selected)
+            if rest:
+                machine.insert(self._face_of(direction), Stack(got.name, rest), self.clock_ms())
+            return [True]
         inv = self.world.container(target)
         if inv is None:
             got = self.world.take_ground(target, count)
@@ -643,15 +667,70 @@ class SimTurtle:
             "top": self._target("up"),
             "bottom": self._target("down"),
         }
-        inv = self.world.container(side_cells[name]) if name in side_cells else None
+        cell = side_cells.get(name)
+        machine = self.world.machine(cell) if cell is not None else None
+        if machine is not None:
+            m = machine
+
+            def mlist() -> list[Any]:
+                return [
+                    {i + 1: {"name": s.name, "count": s.count} for i, s in enumerate(m.slots(self.clock_ms())) if s}
+                ]
+
+            return {
+                "size": lambda: [len(m.slots(self.clock_ms()))],
+                "list": mlist,
+                "getItemLimit": lambda slot: [64],
+            }
+        inv = self.world.container(cell) if cell is not None else None
         if inv is not None:
             return {
                 "size": lambda: [len(inv)],
                 "list": lambda: [{i + 1: {"name": s.name, "count": s.count} for i, s in enumerate(inv) if s}],
                 "getItemDetail": lambda slot: [detail(inv[int(slot) - 1], True) if inv[int(slot) - 1] else None],  # pyright: ignore[reportArgumentType]
                 "getItemLimit": lambda slot: [64],
+                "pushItems": lambda to, src, limit=None, dst=None: self._push_items(
+                    inv, side_cells, to, src, limit=limit, dst=dst
+                ),
             }
         return {}
+
+    def _push_items(
+        self, inv: Slots, side_cells: dict[str, Vec3], to: Any, src: Any, *, limit: Any, dst: Any
+    ) -> list[Any]:
+        """The generic inventory `pushItems` between inventories this turtle sees (itself included)."""
+        cell = side_cells.get(str(to))
+        target = self.world.container(cell) if cell is not None else None
+        if target is None:
+            raise SimLuaError(f"Target '{to}' does not exist")
+        i = int(src) - 1
+        if not 0 <= i < len(inv):
+            raise SimLuaError("From slot out of range")
+        s = inv[i]
+        if s is None:
+            return [0]
+        n = min(s.count, int(limit) if limit is not None else 64)
+        if dst is None:
+            moved = _insert_into(target, Stack(s.name, n))
+        else:
+            j = int(dst) - 1
+            if not 0 <= j < len(target):
+                raise SimLuaError("To slot out of range")
+            cur = target[j]
+            if target is inv and i == j:
+                return [0]
+            if cur is None:
+                moved = n
+                target[j] = Stack(s.name, n)
+            elif cur.name == s.name:
+                moved = min(n, blocks.stack_limit(s.name) - cur.count)
+                cur.count += moved
+            else:
+                moved = 0
+        s.count -= moved
+        if s.count == 0:
+            inv[i] = None
+        return [moved]
 
     def _geo_cost(self, radius: int) -> int:
         if radius <= GEO_FREE_RADIUS:

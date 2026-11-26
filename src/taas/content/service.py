@@ -254,6 +254,14 @@ class ContentService:
             raise NotFound("no active content snapshot; import content first")
         return self._store
 
+    def store(self) -> SnapshotStore:
+        """The active snapshot store, for synchronous readers on a worker thread (the production planner)."""
+        return self._need()
+
+    async def run(self, fn: Callable[..., T], *args: Any) -> T:
+        """Runs a blocking reader on a worker thread."""
+        return await self.clock.run_sync(fn, *args)
+
     async def _q(self, fn: Callable[..., T], *args: Any) -> T:
         return await self.clock.run_sync(fn, *args)
 

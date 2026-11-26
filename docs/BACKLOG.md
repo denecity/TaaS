@@ -13,7 +13,7 @@ Work that is deliberately out of scope for the one-shot (IMPLEMENTATION_PLAN sec
 | BACKLOG-7 | Automated stonecutting (`minecraft:stonecutting`): the stonecutter has no inventory, so it needs a player-like interaction | `register_process_type` |
 | BACKLOG-8 | Modded machines (Create, Mekanism, ...) as plugins | Plugin API v1, generic inventory machine |
 | BACKLOG-9 | Procedural or algorithmic structures | `build_blueprint` accepts any `Blueprint` |
-| BACKLOG-10 | Automatic site selection for machines | The "provide machine" task is `blocked` with a `site` parameter |
+| BACKLOG-10 | Site selection for multiblock machines and machine layouts (today `place_machine` picks the nearest free known cell next to storage for single-block machines) | `place_machine` takes explicit `x`/`y`/`z`; `skills/core/processing.find_site` |
 | BACKLOG-11 | Gamestages and other progression systems | `register_progression_source` |
 | BACKLOG-12 | Upgrade swapping as tasks (equip a geo scanner, then the pickaxe again) | `TurtleAPI.equip_left/right`, capability probes |
 | BACKLOG-13 | Block-entity data in blueprints (chest contents, sign text) | `Blueprint.block_entities` is kept on import |
@@ -21,3 +21,5 @@ Work that is deliberately out of scope for the one-shot (IMPLEMENTATION_PLAN sec
 | BACKLOG-15 | Session recording and replay for regression tests against real turtle logs | `command_log` table |
 | BACKLOG-16 | Custom ingredient types (`apotheosis:gem`, `l2core:potion`, ...): today a recipe using one is reported as `recipe_error` and skipped (43 of 34,650 in Craftoria) | An ingredient-type hook next to `register_recipe_adapter` |
 | BACKLOG-17 | Recipe adapters for the most common modded types in the reference pack (`farmersdelight:cutting`, `create:*`, `mekanism:*`, `modern_industrialization:*`); the generic fallback reads them as `heuristic` today | `register_recipe_adapter` (BACKLOG-8 for the machines) |
+| BACKLOG-18 | Smarter production scheduling: batching across goals, parallel process tasks on several machines, keeping a reserve of stock for running goals (stock is read at planning time today) | `PlanningService`, `tasks/production.py` |
+| BACKLOG-19 | Container-to-container transfers through wired modems (`pushItems` across a network) instead of carrying items | `skills/core/containers.py` |
