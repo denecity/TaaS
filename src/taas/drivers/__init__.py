@@ -22,6 +22,7 @@ from taas.drivers.base import (
     Pipeline,
 )
 from taas.drivers.real import MOTION_QUEUE, RealDriver
+from taas.drivers.sim_driver import SimDriver
 
 __all__ = [
     "INVENTORY_CHANGING",
@@ -42,5 +43,6 @@ __all__ = [
     "RealDriver",
     "RecordingHooks",
     "RunOutcome",
+    "SimDriver",
     "item_observation",
 ]

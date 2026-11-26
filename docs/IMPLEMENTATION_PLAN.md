@@ -614,7 +614,8 @@ Each phase lists **what to build**, **key details** not covered elsewhere, and *
 - `sim/`:
   - `SimWorld` (same section format, generators: flat, layered ores, caves, from a world-model copy)
   - `SimTurtle` (every TurtleAPI operation with CC-compatible results and failure strings, fuel, inventory and stack limits, tool requirements from categories, falling blocks, collisions, upgrades and peripherals including a simulated geo scanner and generic inventories)
-  - `SimDriver`
+  - `SimDriver` (in `drivers/`, the only importer of `sim` below the web edge), running the same `Call`s as `RealDriver` so observations are produced by the shared driver code
+  - crafting goes through a `Crafter` (no recipes until P9 plugs in content); furnace-like machines are simulated in P9
   - `Scenario` runner on `VirtualClock`
   - tick costs from config, defaults from v1 observations, `IN_GAME_CHECKLIST` T1
 - `tests/conformance/`: one test suite parameterised over drivers. It runs against `SimDriver` and against `RealDriver` + the emulated firmware. A marker (`-m ingame`) allows running it against a real turtle.
