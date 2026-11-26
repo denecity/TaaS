@@ -274,6 +274,26 @@ class FleetService:
         self._changed(rec)
         return rec
 
+    def set_online(
+        self, turtle_id: int, online: bool, *, pose: Pose | None = None, label: str | None = None
+    ) -> TurtleRecord:
+        """Marks a turtle online or offline without a gateway connection (simulated turtles)."""
+        rec = self.ensure(turtle_id)
+        rec.online = online
+        if pose is not None:
+            rec.pose = pose
+        if label is not None:
+            rec.label = label
+        if online:
+            rec.last_seen = self.clock.now_ms()
+            rec.firmware = rec.firmware or self.expected_firmware
+            if rec.status == "offline":
+                rec.status = "idle"
+        else:
+            rec.status = "offline"
+        self._changed(rec)
+        return rec
+
     def note_progress(self, turtle_id: int) -> None:
         """A skill made progress (resets the `stuck` timer)."""
         rec = self.records.get(turtle_id)

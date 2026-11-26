@@ -185,8 +185,8 @@ class Swarm(BaseModel):
     priority: int                             # higher wins reservation conflicts
     color: str                                # UI
     home: Pose | None                         # parking spot
-    storage: list[ContainerRef]               # where to unload
-    fuel_sources: list[ContainerRef]
+    storage: list[str]                        # container ids to unload into, in preference order
+    fuel_sources: list[str]                   # container ids
     policies: SwarmPolicies                   # refuel threshold, unload threshold, max concurrent tasks, ...
 ```
 
@@ -215,14 +215,18 @@ class Task(BaseModel):
     depends_on: list[str]                     # task ids, all must be "done"
     requirements: Requirements                # capabilities, min fuel, free slots, items
     preferred_turtle: int | None
+    required_turtle: int | None               # only this turtle may run it (maintenance tasks)
+    same_turtle_as: str | None                # run on the turtle that ran this other task (unload after a slice)
+    priority: int                             # higher first; maintenance tasks are on top
     status: TaskStatus
     assigned_turtle: int | None
-    attempts: int; max_attempts: int          # default 3
+    last_turtle: int | None                   # the turtle that ran it last
+    attempts: int; max_attempts: int          # default 3 (swarm policy)
     progress: float | None                    # 0..1, reported by the skill
     checkpoint: dict | None                   # skill-defined resume state (sections 7.4, 8.2)
     result: dict | None
     error: TaskError | None
-    created_by: Literal["expander", "operator", "llm", "skill"]
+    created_by: Literal["expander", "operator", "llm", "skill", "scheduler"]
     position_hint: Vec3 | None                # used for nearest-turtle matching and the 3D view
 
 TaskStatus = Literal["pending", "ready", "assigned", "running", "paused",
@@ -274,6 +278,7 @@ cancelled: from any state, by operator
 ```
 
 - `blocked` means the skill raised a `NeedsHelp` error, e.g. a missing item it can't fetch, or no path.
+- `running → ready` without using up an attempt: the skill stopped for maintenance (`MaintenanceNeeded`) or the turtle went offline. A retry after a failure also goes back to `ready`.
 - A blocked task shows up highlighted in the staging screen, and can trigger the LLM repair loop (section 16.2).
 
 ### 7.3 Scheduler (one per swarm)
@@ -281,9 +286,9 @@ The scheduler is event-driven. It wakes on task status changes, turtle status ch
 
 1. Mark `pending` tasks whose dependencies are all `done` as `ready`.
 2. Collect the swarm's idle, healthy, online turtles.
-3. **Maintenance first:** a turtle whose health flags demand it (low fuel, full inventory) gets an automatic maintenance task (`refuel`, `unload`) before any other work. This is swarm policy, not something skills handle.
+3. **Maintenance first:** a turtle below the swarm's `refuel_below` fuel or at/below `unload_free_slots` free slots, or whose last skill stopped with `MaintenanceNeeded`, gets an automatic maintenance task (`refuel`, `unload`) before any other work. Maintenance tasks live in a standing per-swarm goal of kind `maintenance`, have `required_turtle` set and the highest priority. A turtle has at most one open maintenance task; a blocked one waits for the operator. This is swarm policy: skills only check capacity between steps (`ensure_capacity`) and stop for maintenance.
 4. **Match** ready tasks to turtles. Order tasks by graph depth (critical path first), then creation time. For each task, choose the eligible turtle with the lowest cost:
-   - Eligible means: capabilities ⊇ `requirements.capabilities`, fuel ≥ estimated cost + reserve, enough free slots, and the required items in inventory (or fetchable).
+   - Eligible means: `required_turtle` / `same_turtle_as` match, capabilities ⊇ `requirements.capabilities`, fuel ≥ `min_fuel` + travel estimate, enough free slots, and the required items in inventory (or fetchable).
    - Cost = path length estimate from the turtle's pose to `position_hint` + a penalty for low pose confidence.
 5. Set the task to `assigned` and hand it to the executor.
 
@@ -294,8 +299,11 @@ There is no preemption in v2.0. A higher-priority swarm wins **reservation confl
 - Translates skill outcomes:
   - return → `done` + `result`
   - `NeedsHelp` → `blocked`
+  - `MaintenanceNeeded` → `ready` (no attempt used); the scheduler gives the turtle the refuel or unload task it asked for first
+  - `TurtleOffline` → `ready` (no attempt used)
   - any other exception → `failed`, then retry if attempts remain
   - cancellation → aborts the in-flight firmware request (`abort {target}`) and sets `paused` or `cancelled`
+  - server shutdown → the task stays `running`; on start, `assigned`/`running` tasks go back to `ready` with their checkpoint
 - Saves `progress` and `checkpoint` every time the skill reports them, so a retry or a resume after a server restart continues instead of starting over.
 
 ---
@@ -380,6 +388,7 @@ Turtles never talk to each other. Every piece of coordination goes through the s
 ### 9.3 Deadlocks
 - A wait-for graph links each waiting turtle to the turtle it waits on.
 - A cycle is broken by making the lowest-priority turtle (ties: highest id) give up its path reservations and re-plan with the other turtles' cells marked as blocked.
+- After a re-plan caused by another turtle, the walker backs off a little longer each time (0.25 s per re-plan, at most 2 s), so the turtle it yielded to gets through instead of both re-planning in lockstep.
 
 ### 9.4 Splitting work in parallel
 - Goal expanders split work into independent tasks so several turtles can share a chunk without zone locks:

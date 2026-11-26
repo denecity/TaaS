@@ -138,7 +138,7 @@ L7  app (wiring), builtin_plugins (may import any public API)
 ```
 
 - Allowed sibling imports inside L2: `sim → world` (shared section format), `progression → content`, `fleet → gateway`.
-- Nothing may import `sim` except `drivers`, `llm`, `api`, `app` and `builtin_plugins`.
+- Nothing may import `sim` directly except `drivers`, `llm`, `api`, `app` and `builtin_plugins`. (`skills` and `tasks` reach it only indirectly, through the `drivers` package that exports `SimDriver`.)
 - Skills sit below tasks: expanders (in `tasks/`) look skills up by name, never the other way round. Generic skills (`run_process`, `place_machine`, `build_layer`, `clear_area`, `verify_build`) live in `skills/`; machine-specific process skills (`craft_in_turtle`, `operate_furnace_like`, ...) live in the built-in plugin that registers the process type.
 - Contracts:
   - `layers` contract for the order above.

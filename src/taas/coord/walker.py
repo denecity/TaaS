@@ -7,7 +7,7 @@ from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field
 from typing import Any, Literal, Protocol
 
-from taas.coord.pathfinding import DigPolicy, Pathfinder, WorldCosts
+from taas.coord.pathfinding import IMPASSABLE_CATEGORIES, DigPolicy, Pathfinder, WorldCosts
 from taas.coord.reservations import Cell, ReplanRequired, ReservationTable
 from taas.core import Clock, Heading, Vec3
 from taas.protocol import Pose
@@ -49,11 +49,11 @@ class Mover(Protocol):
 
     async def face(self, heading: Heading | int) -> Any: ...
 
-    async def dig(self, side: str | None = None) -> Any: ...
+    async def dig(self) -> Any: ...
 
-    async def dig_up(self, side: str | None = None) -> Any: ...
+    async def dig_up(self) -> Any: ...
 
-    async def dig_down(self, side: str | None = None) -> Any: ...
+    async def dig_down(self) -> Any: ...
 
     async def inspect(self) -> Any: ...
 
@@ -81,6 +81,10 @@ StepOutcome = Literal["moved", "blocked", "turtle", "replan", "timeout", "fatal"
 
 def _pos(p: Pose) -> Vec3:
     return Vec3(p.x, p.y, p.z)
+
+
+REPLAN_BACKOFF_S = 0.25
+REPLAN_BACKOFF_MAX_S = 2.0
 
 
 class PathWalker:
@@ -190,6 +194,9 @@ class PathWalker:
                 return result
             self.reservations.release(self.tid, kinds={"path"})
             avoid = outcome in {"replan", "timeout", "turtle"}
+            if avoid:
+                # back off a little longer each time, so the turtle we yielded to gets through (no livelock)
+                await self.clock.sleep(min(REPLAN_BACKOFF_MAX_S, REPLAN_BACKOFF_S * result.replans))
 
     async def _follow(
         self, cells: list[Vec3], dig_policy: DigPolicy, blocked: set[Vec3], result: WalkResult
@@ -238,6 +245,9 @@ class PathWalker:
         known = self.world.cell_at(nxt, m.dim)
         solid = known.known and not known.block.is_air and known.block.name != "minecraft:water"
         if dig is not None and dig_policy != "never" and solid:
+            if self._impassable(nxt):
+                blocked.add(nxt)
+                return "blocked"
             r = await dig()
             if r.ok:
                 result.digs += 1
@@ -261,6 +271,10 @@ class PathWalker:
             if holder is not None and holder.turtle_id != self.tid:
                 return "turtle"
             if dig is not None and dig_policy != "never":
+                await self._inspect(d)  # never dig what we must not (a chest, another mod's machine)
+                if self._impassable(nxt):
+                    blocked.add(nxt)
+                    return "blocked"
                 dr = await dig()
                 if dr.ok:
                     result.digs += 1
@@ -277,6 +291,36 @@ class PathWalker:
                 await self.clock.sleep(OBSTACLE_WAIT_S)  # a mob or a player: give it a moment
         blocked.add(nxt)
         return "blocked"
+
+    def _impassable(self, v: Vec3) -> bool:
+        cell = self.world.cell_at(v, self.mover.dim)
+        return cell.known and self.world.category(cell) in IMPASSABLE_CATEGORIES
+
+    async def step(self, nxt: Vec3, dig_policy: DigPolicy = "if_needed") -> WalkResult:
+        """One move to an adjacent cell: reserve it, dig if allowed and needed, move. No path planning."""
+        result = WalkResult(ok=False)
+        self.occupy_here()
+        if self._impassable(nxt):
+            result.reason = "blocked"
+            return result
+        start = self.clock.now_ms()
+        try:
+            got = await self.reservations.acquire(
+                self.tid, self.swarm_id, [self._cell(nxt)], "path", ttl_s=PATH_TTL_S, wait_timeout_s=self.wait_timeout_s
+            )
+        except ReplanRequired:
+            got = False
+        result.waited_s = (self.clock.now_ms() - start) / 1000
+        if not got:
+            result.reason = "reserved"
+            return result
+        outcome = await self._step(nxt, dig_policy, set(), result)
+        if outcome != "moved":
+            self.reservations.release(self.tid, [self._cell(nxt)], kinds={"path"})
+            result.reason = self._fatal if outcome == "fatal" else outcome
+            return result
+        result.ok = True
+        return result
 
     async def _inspect(self, d: Vec3) -> None:
         if d.y > 0:

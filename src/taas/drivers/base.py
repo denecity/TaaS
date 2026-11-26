@@ -438,6 +438,41 @@ class Driver(ABC):
     async def compare_to(self, slot: int) -> bool:
         return bool(await self.call1("turtle.compareTo", slot))
 
+    async def sync(self) -> None:
+        """Reads the full state (inventory, fuel, selected slot, equipment, peripherals) in one round trip and
+        reports it to the fleet."""
+        out = await self.run(
+            [
+                Call("taas.inventory", (False,)),
+                Call("turtle.getFuelLevel"),
+                Call("turtle.getFuelLimit"),
+                Call("turtle.getSelectedSlot"),
+                Call("turtle.getEquippedLeft"),
+                Call("turtle.getEquippedRight"),
+                Call("taas.peripherals"),
+            ]
+        )
+        v = [vals[0] if vals else None for vals in out.values]
+        left, right = ItemStack.from_cc(v[4]), ItemStack.from_cc(v[5])
+        peripherals_raw = v[6]
+        peripherals = (
+            {str(k): str(t) for k, t in peripherals_raw.items()}  # pyright: ignore[reportUnknownVariableType, reportUnknownArgumentType]
+            if isinstance(peripherals_raw, dict)
+            else {}
+        )
+        if isinstance(v[3], int):
+            self.selected_slot = v[3]
+        self.inventory_stale = False
+        self.hooks.turtle_update(
+            self.turtle_id,
+            TurtleUpdate(
+                fuel_limit=v[2],
+                selected_slot=self.selected_slot,
+                equipment={"left": left.name if left else None, "right": right.name if right else None},
+                peripherals=peripherals,
+            ),
+        )
+
     # -- pose
 
     async def gps_fix(self) -> Pose | None:

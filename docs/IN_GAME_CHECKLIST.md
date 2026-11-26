@@ -12,3 +12,4 @@ Things only a real Minecraft server can confirm. None of them blocks a phase. Th
 | C1 | KubeJS exporter on the pack's KubeJS version: output complete, recipes match JEI/EMI for a sample of 20. | open | |
 | C2 | Full import of the real `client/` folder: time, warnings, unknown recipe types, icon coverage. | open | |
 | X1 | Crafty turtle crafting with shaped and shapeless recipes. Furnace port faces for drop and suck. | open | |
+| M1 | Mining goal end to end on a real server: `mine_region` with 3 turtles, gravel and sand falling into dug cells, unload into a chest from each side, refuel from a fuel chest, server restart mid-task resumes from the checkpoint. | open | The simulator scenarios in `tests/scenarios/test_tasks.py` cover the same flows. |

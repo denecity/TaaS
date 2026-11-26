@@ -17,12 +17,16 @@ from fastapi import FastAPI
 
 import taas
 from taas import api
+from taas.coord import ReservationTable
 from taas.core import Bus, Clock, Config, RealClock, load_config, setup_logging, teardown_logging
 from taas.db import Database, Repositories, migrate
 from taas.drivers import Driver, RealDriver
-from taas.fleet import CapabilityProbe, FleetService, TurtleUpdate
+from taas.fleet import CapabilityProbe, FleetService, HealthThresholds, TurtleUpdate
 from taas.gateway import GatewayService
 from taas.plugins import PluginLoader
+from taas.skills import CORE_SKILLS, SkillRegistry
+from taas.swarms import SwarmService
+from taas.tasks import CORE_EXPANDERS, Executor, ExpanderRegistry, SchedulerService, TaskService
 from taas.world import (
     BlockObservation,
     Classifier,
@@ -91,32 +95,40 @@ class Services:
     registry: ObservedRegistry
     world: WorldService
     hooks: ServiceHooks
+    swarms: SwarmService
+    skills: SkillRegistry
+    expanders: ExpanderRegistry
+    reservations: ReservationTable
+    tasks: TaskService
+    executor: Executor
+    scheduler: SchedulerService
     started_at_ms: int
     log_handlers: list[logging.Handler] = field(default_factory=list)
+    sim_drivers: dict[int, Driver] = field(default_factory=dict)
+    """Drivers of simulated turtles (registered by the simulator); every other turtle gets a `RealDriver`."""
 
     def online_turtle_count(self) -> int:
         return self.fleet.online_count()
 
     def driver(self, turtle_id: int) -> Driver:
-        """The driver for a turtle (the real one; simulated swarms get theirs from the simulator)."""
-        rec = self.fleet.find(turtle_id)
-        return RealDriver(
-            turtle_id,
-            self.gateway,
-            clock=self.clock,
-            hooks=self.hooks,
-            dim=rec.dim if rec is not None else "minecraft:overworld",
-            peripheral_types=lambda: dict(self.plugins.registries.peripheral_types.items()),
-        )
+        """The driver for a turtle: a registered simulator driver, or a `RealDriver` through the gateway."""
+        return self.executor.drivers(turtle_id)
 
     async def start(self) -> None:
         await self.registry.start()
         await self.world.start()
         await self.gateway.start()
         await self.fleet.start()
+        await self.swarms.start()
+        await self.tasks.start()
+        await self.scheduler.start()
         log.info("TaaS %s started", taas.__version__)
 
     async def stop(self) -> None:
+        await self.scheduler.stop()
+        await self.executor.stop()
+        await self.tasks.stop()
+        await self.swarms.stop()
         await self.fleet.stop()
         await self.gateway.stop()
         await self.world.stop()
@@ -163,7 +175,14 @@ async def build_services(config: Config, clock: Clock, *, configure_logging: boo
         return [cast(CapabilityProbe, p) for p in plugins.registries.capability_probes.values() if callable(p)]
 
     gateway = GatewayService(clock, bus, repos.command_log)
-    fleet = FleetService(clock, bus, repos, gateway, probes=probes)
+    swarm_ref: list[SwarmService] = []
+
+    def thresholds(swarm_id: str | None) -> HealthThresholds:
+        return swarm_ref[0].thresholds(swarm_id) if swarm_ref else HealthThresholds()
+
+    fleet = FleetService(clock, bus, repos, gateway, probes=probes, thresholds=thresholds)
+    swarms = SwarmService(clock, bus, repos, fleet)
+    swarm_ref.append(swarms)
     facades.extra["fleet"] = fleet
 
     def plugin_rules() -> list[ProfileRule]:
@@ -180,6 +199,34 @@ async def build_services(config: Config, clock: Clock, *, configure_logging: boo
     world = WorldService(clock, bus, repos.world_sections, registry=registry)
     facades.extra["world"] = world
     facades.extra["registry"] = registry
+    facades.extra["swarms"] = swarms
+
+    # lambdas: plugin registries are rebuilt on every (re-)activation
+    skills = SkillRegistry(CORE_SKILLS, lambda: plugins.registries.skills.values())  # noqa: PLW0108
+    expanders = ExpanderRegistry(CORE_EXPANDERS, lambda: plugins.registries.goal_expanders.values())  # noqa: PLW0108
+    reservations = ReservationTable(clock, swarm_priority=swarms.priority)
+    tasks = TaskService(clock, bus, repos, skills, expanders, swarms, fleet, world, services=facades)
+    sim_drivers: dict[int, Driver] = {}
+    hooks = ServiceHooks(fleet, world, registry)
+
+    def driver_for(turtle_id: int) -> Driver:
+        sim = sim_drivers.get(turtle_id)
+        if sim is not None:
+            return sim
+        rec = fleet.find(turtle_id)
+        return RealDriver(
+            turtle_id,
+            gateway,
+            clock=clock,
+            hooks=hooks,
+            dim=rec.dim if rec is not None else "minecraft:overworld",
+            peripheral_types=lambda: dict(plugins.registries.peripheral_types.items()),
+        )
+
+    executor = Executor(
+        clock, tasks, fleet, swarms, skills, world, registry, reservations, profiles, driver_for, services=facades
+    )
+    scheduler = SchedulerService(clock, bus, tasks, fleet, swarms, skills, executor)
 
     return Services(
         config=config,
@@ -194,9 +241,17 @@ async def build_services(config: Config, clock: Clock, *, configure_logging: boo
         classifier=classifier,
         registry=registry,
         world=world,
-        hooks=ServiceHooks(fleet, world, registry),
+        hooks=hooks,
+        swarms=swarms,
+        skills=skills,
+        expanders=expanders,
+        reservations=reservations,
+        tasks=tasks,
+        executor=executor,
+        scheduler=scheduler,
         started_at_ms=clock.now_ms(),
         log_handlers=handlers,
+        sim_drivers=sim_drivers,
     )
 
 
